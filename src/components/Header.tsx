@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { useRouter } from 'next/navigation';
 import {
   ChevronLeft,
   ChevronRight,
@@ -8,9 +9,12 @@ import {
   Plus,
   User,
   Zap,
+  LogOut,
 } from 'lucide-react';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { Button } from '@/components/ui/Button';
+import { useFinance } from '@/lib/store/FinanceContext';
+import { createBrowserClient } from '@/lib/supabase/client';
 
 export interface HeaderProps {
   onOpenCommandPalette: () => void;
@@ -27,13 +31,32 @@ const MONTH_NAMES = [
 export function Header({
   onOpenCommandPalette,
   onOpenNewTransaction,
-  selectedMonth = '2026-11',
+  selectedMonth,
   onMonthChange,
 }: HeaderProps) {
-  const [currentYear, currentMonthIndex] = React.useMemo(() => {
-    const [y, m] = selectedMonth.split('-').map(Number);
-    return [y, (m || 11) - 1];
+  const router = useRouter();
+  const { userProfile } = useFinance();
+
+  const effectiveMonth = React.useMemo(() => {
+    if (selectedMonth) return selectedMonth;
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   }, [selectedMonth]);
+
+  const [currentYear, currentMonthIndex] = React.useMemo(() => {
+    const [y, m] = effectiveMonth.split('-').map(Number);
+    return [y, (m || 1) - 1];
+  }, [effectiveMonth]);
+
+  const handleLogout = async () => {
+    try {
+      const supabase = createBrowserClient();
+      await supabase.auth.signOut();
+    } finally {
+      router.refresh();
+      router.push('/login');
+    }
+  };
 
   const monthLabel = `${MONTH_NAMES[currentMonthIndex]} de ${currentYear}`;
 
@@ -60,17 +83,17 @@ export function Header({
   };
 
   return (
-    <header className="h-16 border-b border-border/60 bg-card/40 backdrop-blur-md px-4 lg:px-6 flex items-center justify-between gap-4 sticky top-0 z-20">
+    <header className="h-16 border-b border-border/50 bg-background/80 backdrop-blur-xl px-4 lg:px-6 flex items-center justify-between gap-4 sticky top-0 z-20">
       {/* Mobile Brand */}
       <div className="flex items-center gap-2 md:hidden">
-        <div className="w-8 h-8 rounded-lg bg-emerald-500 flex items-center justify-center text-white font-bold shadow-sm">
-          <Zap className="w-4 h-4 fill-white" />
+        <div className="w-8 h-8 rounded-xl bg-foreground text-background flex items-center justify-center font-bold shadow-sm">
+          <Zap className="w-4 h-4 fill-current" />
         </div>
-        <span className="font-bold text-sm tracking-tight">Meu Financeiro</span>
+        <span className="font-bold text-sm tracking-tight">Tesoro</span>
       </div>
 
       {/* Month & Period Selector */}
-      <div className="flex items-center gap-1.5 bg-secondary/50 border border-border/40 rounded-xl px-2 py-1 shadow-inner">
+      <div className="flex items-center gap-1.5 bg-card border border-border/70 rounded-full px-2 py-1 shadow-sm">
         <button
           onClick={handlePrevMonth}
           className="p-1 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
@@ -98,12 +121,14 @@ export function Header({
         {/* Command Palette Trigger */}
         <button
           onClick={onOpenCommandPalette}
-          className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl border border-border/60 bg-secondary/30 hover:bg-secondary/70 text-xs text-muted-foreground hover:text-foreground transition-all"
+          className="hidden sm:flex items-center gap-2 px-3.5 py-2 rounded-full border border-border/70 bg-card hover:bg-secondary/70 text-xs text-muted-foreground hover:text-foreground transition-all min-w-[150px] lg:min-w-[210px] justify-between"
           title="Abrir busca rápida"
         >
-          <Search className="w-3.5 h-3.5" />
-          <span className="hidden lg:inline">Buscar...</span>
-          <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-card border border-border/60 text-[10px] font-mono shadow-sm">
+          <span className="flex items-center gap-2">
+            <Search className="w-3.5 h-3.5" />
+            <span>Buscar...</span>
+          </span>
+          <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded-md bg-secondary border border-border/60 text-[10px] font-mono">
             Ctrl K
           </kbd>
         </button>
@@ -111,9 +136,8 @@ export function Header({
         {/* Quick Action Button */}
         <Button
           onClick={onOpenNewTransaction}
-          variant="emerald"
           size="sm"
-          className="shadow-sm shadow-emerald-500/20 font-semibold"
+          className="rounded-full bg-foreground text-background hover:bg-foreground/90 font-semibold shadow-sm"
         >
           <Plus className="w-4 h-4" />
           <span className="hidden sm:inline">Nova Movimentação</span>
@@ -128,9 +152,20 @@ export function Header({
             <User className="w-4 h-4" />
           </div>
           <div className="hidden xl:flex flex-col text-left leading-none">
-            <span className="text-xs font-semibold text-foreground">João Pedro</span>
-            <span className="text-[10px] text-muted-foreground">Admin Pro</span>
+            <span className="text-xs font-semibold text-foreground">
+              {userProfile?.fullName || 'Minha Conta'}
+            </span>
+            <span className="text-[10px] text-muted-foreground">
+              {userProfile?.email || 'Autenticado'}
+            </span>
           </div>
+          <button
+            onClick={handleLogout}
+            className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground hover:text-rose-500 transition-colors"
+            title="Sair"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
         </div>
       </div>
     </header>

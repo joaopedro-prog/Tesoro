@@ -10,51 +10,37 @@ export async function POST(
   try {
     const { id: accountId } = params;
     const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+    const { data: { user } } = await supabase.auth.getUser();
 
-    let account: Account | null = null;
-    let transactions: Transaction[] = [];
-
-    if (user) {
-      // 1. Fetch target account
-      const { data: accData, error: accError } = await supabase
-        .from('accounts')
-        .select('*')
-        .eq('id', accountId)
-        .eq('user_id', user.id)
-        .single();
-
-      if (accError || !accData) {
-        return NextResponse.json(
-          { error: 'Account not found or access denied' },
-          { status: 404 }
-        );
-      }
-      account = accData as Account;
-
-      // 2. Fetch completed transactions for this account
-      const { data: txData, error: txError } = await supabase
-        .from('transactions')
-        .select('*')
-        .eq('account_id', accountId)
-        .eq('user_id', user.id)
-        .eq('status', 'completed');
-
-      if (!txError && txData) {
-        transactions = txData as Transaction[];
-      }
-    } else {
-      // Mock / standalone verification fallback
-      account = {
-        id: accountId,
-        name: 'Account Under Recalculation',
-        type: 'checking',
-        initial_balance: 1000.0,
-        current_balance: 1000.0,
-        is_active: true,
-        include_in_net_worth: true,
-      };
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+
+    // 1. Fetch target account
+    const { data: accData, error: accError } = await supabase
+      .from('accounts')
+      .select('*')
+      .eq('id', accountId)
+      .eq('user_id', user.id)
+      .single();
+
+    if (accError || !accData) {
+      return NextResponse.json(
+        { error: 'Account not found or access denied' },
+        { status: 404 }
+      );
+    }
+    const account = accData as Account;
+
+    // 2. Fetch completed transactions for this account
+    const { data: txData, error: txError } = await supabase
+      .from('transactions')
+      .select('*')
+      .eq('account_id', accountId)
+      .eq('user_id', user.id)
+      .eq('status', 'completed');
+
+    const transactions: Transaction[] = !txError && txData ? (txData as Transaction[]) : [];
 
     // 3. Execute strict ledger recalculation engine
     const audit = recalculateAccountBalance(account, transactions);

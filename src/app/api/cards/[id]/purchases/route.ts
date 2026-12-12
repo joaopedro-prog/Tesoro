@@ -46,36 +46,26 @@ export async function POST(
     const dateStr = purchase_date || new Date().toISOString().split('T')[0];
 
     const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+    const { data: { user } } = await supabase.auth.getUser();
 
-    let card: CreditCard;
-
-    if (user) {
-      const { data: cardData, error: cardError } = await supabase
-        .from('credit_cards')
-        .select('*')
-        .eq('id', cardId)
-        .eq('user_id', user.id)
-        .single();
-
-      if (cardError || !cardData) {
-        return NextResponse.json(
-          { error: 'Credit card not found or access denied' },
-          { status: 404 }
-        );
-      }
-      card = cardData as CreditCard;
-    } else {
-      // Standalone / mock fallback card
-      card = {
-        id: cardId,
-        name: 'Cartão de Teste',
-        brand: 'Mastercard',
-        credit_limit: 10000.0,
-        closing_day: 20,
-        due_day: 27,
-      };
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+
+    const { data: cardData, error: cardError } = await supabase
+      .from('credit_cards')
+      .select('*')
+      .eq('id', cardId)
+      .eq('user_id', user.id)
+      .single();
+
+    if (cardError || !cardData) {
+      return NextResponse.json(
+        { error: 'Credit card not found or access denied' },
+        { status: 404 }
+      );
+    }
+    const card = cardData as CreditCard;
 
     // Execute domain installment generator
     const { group, installments } = generateInstallments(

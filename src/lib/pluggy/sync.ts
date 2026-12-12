@@ -153,6 +153,7 @@ export class PluggySyncEngine {
               external_source: this.client.isMock ? 'pluggy_mock' : 'pluggy',
               pluggyAccountType: acc.type,
               operationType: rawTx.operationType,
+              creditCardMetadata: (rawTx as any).creditCardMetadata,
             };
             newTransactions.push(itemToInsert);
             currentBatchExisting.push(itemToInsert);

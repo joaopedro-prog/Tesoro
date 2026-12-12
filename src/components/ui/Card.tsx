@@ -9,8 +9,8 @@ export function Card({ className, hoverEffect = false, children, ...props }: Car
   return (
     <div
       className={cn(
-        'rounded-2xl border border-border/60 bg-card p-5 text-card-foreground shadow-sm transition-all',
-        hoverEffect && 'hover:border-primary/40 hover:shadow-md hover:shadow-black/5 dark:hover:shadow-emerald-950/20',
+        'rounded-3xl border border-border/80 bg-card p-5 sm:p-6 text-card-foreground shadow-sm dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] transition-all duration-200',
+        hoverEffect && 'hover:border-foreground/20 hover:shadow-lg hover:shadow-black/10 dark:hover:shadow-black/40',
         className
       )}
       {...props}
@@ -22,7 +22,7 @@ export function Card({ className, hoverEffect = false, children, ...props }: Car
 
 export function CardHeader({ className, children, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn('flex flex-col space-y-1.5 pb-3', className)} {...props}>
+    <div className={cn('flex flex-col space-y-1 pb-3', className)} {...props}>
       {children}
     </div>
   );
@@ -30,7 +30,7 @@ export function CardHeader({ className, children, ...props }: React.HTMLAttribut
 
 export function CardTitle({ className, children, ...props }: React.HTMLAttributes<HTMLHeadingElement>) {
   return (
-    <h3 className={cn('text-base font-semibold leading-none tracking-tight text-foreground', className)} {...props}>
+    <h3 className={cn('text-[15px] font-semibold leading-none tracking-tight text-foreground', className)} {...props}>
       {children}
     </h3>
   );

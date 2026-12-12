@@ -31,6 +31,7 @@ const PluggyConnect = dynamic(
 
 export default function IntegracoesPage() {
   const {
+    userProfile,
     accounts,
     cards,
     transactions,
@@ -73,7 +74,7 @@ export default function IntegracoesPage() {
       const res = await fetch('/api/integrations/pluggy/connect-token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clientUserId: 'meu-financeiro-pessoal' }),
+        body: JSON.stringify({ clientUserId: userProfile?.id || undefined }),
       });
       const data = await res.json();
       if (!res.ok || !data.accessToken) {
@@ -210,7 +211,7 @@ export default function IntegracoesPage() {
       {isWidgetOpen && connectToken && (
         <PluggyConnect
           connectToken={connectToken}
-          includeSandbox={true}
+          includeSandbox={false}
           onSuccess={handlePluggySuccess}
           onError={(err: any) => {
             setIsWidgetOpen(false);

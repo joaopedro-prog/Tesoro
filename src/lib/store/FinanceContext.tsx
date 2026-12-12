@@ -32,6 +32,8 @@ export interface SavedPluggyItem {
 
 export interface PersistedTransaction extends Transaction {
   operation_type?: string;
+  is_considered?: boolean;
+  custom_description?: string;
 }
 
 interface PersistedState {
@@ -131,13 +133,22 @@ function parseDayFromISO(isoDate: string | undefined, fallback: number): number 
   return Number.isFinite(day) && day >= 1 && day <= 31 ? day : fallback;
 }
 
+export interface UserProfile {
+  id: string;
+  email: string;
+  fullName: string;
+}
+
 export interface FinanceContextValue {
+  userProfile: UserProfile | null;
   accounts: Account[];
   categories: Category[];
   cards: CreditCard[];
   invoices: CreditCardInvoice[];
   transactions: PersistedTransaction[];
   pluggyItems: SavedPluggyItem[];
+  goalTarget: number;
+  goalName: string;
   selectedMonth: string;
   setSelectedMonth: (month: string) => void;
   isHydrated: boolean;
@@ -148,9 +159,16 @@ export interface FinanceContextValue {
   savingsRate: number;
   cashFlowSeries: CashFlowPoint[];
   monthlyComparisonSeries: MonthlyComparisonPoint[];
+  yearlySeries: MonthlyComparisonPoint[];
   categoryBreakdown: CategoryBreakdown[];
   upcomingBills: UpcomingBill[];
   budgetAlerts: BudgetLimitAlert[];
+  updateUserProfile: (data: { fullName: string; goalTarget?: number; goalName?: string }) => Promise<void>;
+  updateTransaction: (
+    id: string,
+    patch: Partial<Pick<PersistedTransaction, 'is_considered' | 'custom_description' | 'notes' | 'category_id' | 'status'>>
+  ) => void;
+  toggleTransactionConsidered: (id: string) => void;
   syncPluggyItem: (itemId: string, fallbackConnectorName?: string) => Promise<void>;
   syncAllPluggyItems: () => Promise<void>;
   removePluggyItem: (itemId: string) => void;
@@ -176,6 +194,8 @@ const FinanceContext = React.createContext<FinanceContextValue | null>(null);
 
 export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = React.useState<PersistedState>(EMPTY_STATE);
+  const [categories, setCategories] = React.useState<Category[]>(SYSTEM_CATEGORIES);
+  const [userProfile, setUserProfile] = React.useState<UserProfile | null>(null);
   const [selectedMonth, setSelectedMonth] = React.useState<string>('2026-12');
   const [isHydrated, setIsHydrated] = React.useState(false);
   const [isSyncing, setIsSyncing] = React.useState(false);
@@ -226,6 +246,42 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           data: { user },
         } = await supabase.auth.getUser();
         if (!user) return;
+
+        // Load real profile from Supabase
+        const { data: profileRow } = await supabase
+          .from('profiles')
+          .select('full_name')
+          .eq('id', user.id)
+          .maybeSingle();
+
+        const fallbackName =
+          profileRow?.full_name ||
+          (user.user_metadata?.full_name as string | undefined) ||
+          (user.email ? user.email.split('@')[0] : 'Usuário');
+
+        setUserProfile({
+          id: user.id,
+          email: user.email || '',
+          fullName: fallbackName,
+        });
+
+        // Load real categories from Supabase
+        const { data: remoteCats } = await supabase
+          .from('categories')
+          .select('id, name, type, icon, color')
+          .order('name');
+
+        if (Array.isArray(remoteCats) && remoteCats.length > 0) {
+          setCategories(
+            remoteCats.map((c: any) => ({
+              id: c.id,
+              name: c.name,
+              type: c.type,
+              icon: c.icon || 'tag',
+              color: c.color || '#94a3b8',
+            }))
+          );
+        }
 
         const { data: remoteConns } = await supabase
           .from('pluggy_connections')
@@ -308,8 +364,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
 
               const cardObj: CreditCard = {
                 id: cardId,
-                name: pAcc.name || connectorName,
-                brand: pAcc.creditData?.brand || 'Cartão',
+                name: pAcc.name?.toLowerCase().includes(connectorName.toLowerCase())
+                  ? pAcc.name
+                  : `${connectorName} • ${pAcc.name || 'Cartão'}`,
+                brand: pAcc.creditData?.brand || connectorName,
                 credit_limit: creditLimit,
                 available_limit: availableLimit,
                 closing_day: closingDay,
@@ -363,9 +421,13 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
                     ? 'investment'
                     : 'checking';
 
+              const rawAccName = pAcc.name || connectorName;
+              const accDisplayName = rawAccName.toLowerCase().includes(connectorName.toLowerCase())
+                ? rawAccName
+                : `${connectorName} • ${rawAccName}`;
               const accObj: Account = {
                 id: accId,
-                name: `${pAcc.name || connectorName}${pAcc.number ? ` (${pAcc.number})` : ''}`,
+                name: `${accDisplayName}${pAcc.number ? ` (${pAcc.number})` : ''}`,
                 type: accType,
                 color: '#10b981',
                 initial_balance: Number(pAcc.balance || 0),
@@ -401,6 +463,27 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
               isIncome
             );
 
+            const metaInstNum = Number(rawTx.creditCardMetadata?.installmentNumber);
+            const metaTotalInst = Number(rawTx.creditCardMetadata?.totalInstallments);
+            let installmentNumber =
+              Number.isFinite(metaInstNum) && metaInstNum >= 1 ? metaInstNum : undefined;
+            let totalInstallments =
+              Number.isFinite(metaTotalInst) && metaTotalInst >= 2 ? metaTotalInst : undefined;
+
+            if (!installmentNumber || !totalInstallments) {
+              const match = (rawTx.description || '').match(
+                /(?:parc(?:ela)?\.?\s*)?(\d{1,2})\s*\/\s*(\d{1,2})\b/i
+              );
+              if (match) {
+                const n = parseInt(match[1], 10);
+                const tot = parseInt(match[2], 10);
+                if (n >= 1 && tot >= 2 && tot <= 48 && n <= tot) {
+                  installmentNumber = n;
+                  totalInstallments = tot;
+                }
+              }
+            }
+
             const txObj: PersistedTransaction = {
               id: `pluggy-tx-${rawTx.external_id || Math.random().toString(36).slice(2)}`,
               account_id: isCard ? undefined : `pluggy-acc-${rawTx.account_id}`,
@@ -414,6 +497,8 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
               description: rawTx.description || 'Transação bancária',
               external_id: rawTx.external_id,
               operation_type: rawTx.operationType,
+              installment_number: installmentNumber,
+              total_installments: totalInstallments,
               created_at: nowIso,
             };
 
@@ -691,6 +776,70 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  const updateTransaction = React.useCallback(
+    (
+      id: string,
+      patch: Partial<
+        Pick<
+          PersistedTransaction,
+          'is_considered' | 'custom_description' | 'notes' | 'category_id' | 'status'
+        >
+      >
+    ) => {
+      setState((prev) => ({
+        ...prev,
+        transactions: prev.transactions.map((t) =>
+          t.id === id ? { ...t, ...patch } : t
+        ),
+      }));
+    },
+    []
+  );
+
+  const toggleTransactionConsidered = React.useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      transactions: prev.transactions.map((t) =>
+        t.id === id ? { ...t, is_considered: t.is_considered === false ? true : false } : t
+      ),
+    }));
+  }, []);
+
+  const updateUserProfile = React.useCallback(
+    async (data: { fullName: string; goalTarget?: number; goalName?: string }) => {
+      const trimmedName = data.fullName.trim();
+      setState((prev) => ({
+        ...prev,
+        goalTarget: data.goalTarget !== undefined ? Math.max(0, Number(data.goalTarget) || 0) : prev.goalTarget,
+        goalName: data.goalName !== undefined ? data.goalName.trim() || prev.goalName : prev.goalName,
+      }));
+
+      setUserProfile((prev) =>
+        prev ? { ...prev, fullName: trimmedName || prev.fullName } : prev
+      );
+
+      try {
+        const supabase = createBrowserClient();
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (user) {
+          await supabase.from('profiles').upsert(
+            {
+              id: user.id,
+              full_name: trimmedName,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'id' }
+          );
+        }
+      } catch {
+        // Ignore if offline
+      }
+    },
+    []
+  );
+
   const clearAllData = React.useCallback(() => {
     setState(EMPTY_STATE);
     localStorage.removeItem(STORAGE_STATE_KEY);
@@ -723,10 +872,12 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     const totalDebts = openInvoicesTotal + overdraftDebt;
     const netWorth = totalAssets - totalDebts;
 
-    const monthTxs = state.transactions.filter(
-      (t) =>
-        t.competence_date.startsWith(selectedMonth) &&
-        t.status !== 'cancelled'
+    const consideredTxs = state.transactions.filter(
+      (t) => t.status !== 'cancelled' && t.is_considered !== false
+    );
+
+    const monthTxs = consideredTxs.filter((t) =>
+      t.competence_date.startsWith(selectedMonth)
     );
 
     const monthlyIncome = monthTxs
@@ -740,24 +891,22 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     const monthlyResult = monthlyIncome - monthlyExpense;
     const savingsRate = monthlyIncome > 0 ? (monthlyResult / monthlyIncome) * 100 : 0;
 
-    // Last 6 months series ending at selectedMonth
+    // Last 12 months series ending at selectedMonth
     const [selYear, selMonthNum] = selectedMonth.split('-').map(Number);
     const monthLabels = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
-    const last6Months: Array<{ key: string; label: string }> = [];
-    for (let i = 5; i >= 0; i--) {
+    const last12Months: Array<{ key: string; label: string }> = [];
+    for (let i = 11; i >= 0; i--) {
       const d = new Date(selYear, selMonthNum - 1 - i, 1);
       const y = d.getFullYear();
       const m = d.getMonth() + 1;
-      last6Months.push({
+      last12Months.push({
         key: `${y}-${String(m).padStart(2, '0')}`,
-        label: `${monthLabels[m - 1]}/${String(y).slice(2)}`,
+        label: `${monthLabels[m - 1]}`,
       });
     }
 
-    const monthlyComparisonSeries: MonthlyComparisonPoint[] = last6Months.map(({ key, label }) => {
-      const txs = state.transactions.filter(
-        (t) => t.competence_date.startsWith(key) && t.status !== 'cancelled'
-      );
+    const yearlySeries: MonthlyComparisonPoint[] = last12Months.map(({ key, label }) => {
+      const txs = consideredTxs.filter((t) => t.competence_date.startsWith(key));
       const receitas = txs
         .filter((t) => t.type === 'income')
         .reduce((s, t) => s + t.amount, 0);
@@ -766,6 +915,8 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         .reduce((s, t) => s + t.amount, 0);
       return { month: label, receitas, despesas };
     });
+
+    const monthlyComparisonSeries: MonthlyComparisonPoint[] = yearlySeries.slice(-6);
 
     const cashFlowSeries: CashFlowPoint[] = monthlyComparisonSeries.map((pt) => ({
       date: pt.month,
@@ -784,7 +935,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
 
     const categoryBreakdown: CategoryBreakdown[] = Array.from(catTotals.entries())
       .map(([cid, amount]) => {
-        const cat = SYSTEM_CATEGORIES.find((c) => c.id === cid) || SYSTEM_CATEGORIES[SYSTEM_CATEGORIES.length - 1];
+        const cat =
+          categories.find((c) => c.id === cid) ||
+          SYSTEM_CATEGORIES.find((c) => c.id === cid) ||
+          SYSTEM_CATEGORIES[SYSTEM_CATEGORIES.length - 1];
         return {
           category_id: cid,
           category_name: cat.name,
@@ -796,7 +950,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       .sort((a, b) => b.amount - a.amount);
 
     const todayMs = new Date().setHours(0, 0, 0, 0);
-    const upcomingBills: UpcomingBill[] = state.transactions
+    const upcomingBills: UpcomingBill[] = consideredTxs
       .filter(
         (t) =>
           t.status === 'pending' &&
@@ -849,19 +1003,23 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       savingsRate,
       cashFlowSeries,
       monthlyComparisonSeries,
+      yearlySeries,
       categoryBreakdown,
       upcomingBills,
       budgetAlerts: [] as BudgetLimitAlert[],
     };
-  }, [state, selectedMonth]);
+  }, [state, selectedMonth, categories]);
 
   const value: FinanceContextValue = {
+    userProfile,
     accounts: state.accounts,
-    categories: SYSTEM_CATEGORIES,
+    categories,
     cards: state.cards,
     invoices: state.invoices,
     transactions: state.transactions,
     pluggyItems: state.pluggyItems,
+    goalTarget: state.goalTarget,
+    goalName: state.goalName,
     selectedMonth,
     setSelectedMonth,
     isHydrated,
@@ -869,6 +1027,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     syncError,
     syncMessage,
     ...derived,
+    updateUserProfile,
+    updateTransaction,
+    toggleTransactionConsidered,
     syncPluggyItem,
     syncAllPluggyItems,
     removePluggyItem,

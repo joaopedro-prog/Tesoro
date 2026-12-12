@@ -55,21 +55,26 @@ export default function RootLayout({
       <body className="min-h-screen bg-background text-foreground overflow-x-hidden">
         <FinanceProvider>{children}</FinanceProvider>
 
-        {/* Service Worker Registration */}
+        {/* Service Worker Registration (production only; auto-clean on localhost) */}
         <script
           dangerouslySetInnerHTML={{
             __html: `
               if ('serviceWorker' in navigator) {
-                window.addEventListener('load', function() {
-                  navigator.serviceWorker.register('/sw.js').then(
-                    function(registration) {
-                      console.log('[PWA] Service Worker registrado com escopo: ', registration.scope);
-                    },
-                    function(err) {
-                      console.warn('[PWA] Falha ao registrar Service Worker: ', err);
-                    }
-                  );
-                });
+                var isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+                if (isLocal) {
+                  navigator.serviceWorker.getRegistrations().then(function(regs) {
+                    regs.forEach(function(r) { r.unregister(); });
+                  });
+                  if ('caches' in window) {
+                    caches.keys().then(function(keys) {
+                      keys.forEach(function(k) { caches.delete(k); });
+                    });
+                  }
+                } else {
+                  window.addEventListener('load', function() {
+                    navigator.serviceWorker.register('/sw.js').catch(function() {});
+                  });
+                }
               }
             `,
           }}

@@ -1,63 +1,26 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import type { Account } from '@/lib/finance/types';
 
-// In-memory fallback cache for development/test mode without Supabase connection
-const inMemoryAccounts: Map<string, Account> = new Map([
-  [
-    'acc-default-1',
-    {
-      id: 'acc-default-1',
-      name: 'Nubank Conta Principal',
-      type: 'checking',
-      color: '#820ad1',
-      icon: 'credit-card',
-      initial_balance: 1000.0,
-      current_balance: 1000.0,
-      is_active: true,
-      include_in_net_worth: true,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    },
-  ],
-  [
-    'acc-default-2',
-    {
-      id: 'acc-default-2',
-      name: 'Reserva de Emergência',
-      type: 'savings',
-      color: '#10b981',
-      icon: 'piggy-bank',
-      initial_balance: 5000.0,
-      current_balance: 5000.0,
-      is_active: true,
-      include_in_net_worth: true,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    },
-  ],
-]);
-
-export async function GET(request: NextRequest) {
+export async function GET() {
   try {
     const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+    const { data: { user } } = await supabase.auth.getUser();
 
-    if (user) {
-      const { data, error } = await supabase
-        .from('accounts')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('name');
-
-      if (!error && data) {
-        return NextResponse.json({ accounts: data, total: data.length });
-      }
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Fallback to in-memory accounts
-    const accounts = Array.from(inMemoryAccounts.values());
-    return NextResponse.json({ accounts, total: accounts.length });
+    const { data, error } = await supabase
+      .from('accounts')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('name');
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+
+    return NextResponse.json({ accounts: data || [], total: (data || []).length });
   } catch (err: any) {
     return NextResponse.json(
       { error: err.message || 'Internal Server Error' },
@@ -87,48 +50,34 @@ export async function POST(request: NextRequest) {
     }
 
     const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+    const { data: { user } } = await supabase.auth.getUser();
 
-    const newAccount: Account = {
-      id: body.id || `acc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      user_id: user?.id,
-      name: String(name).trim(),
-      type: type as any,
-      color: color || '#3b82f6',
-      icon: icon || 'wallet',
-      initial_balance: Math.round(initBal * 100) / 100,
-      current_balance: Math.round(initBal * 100) / 100,
-      is_active: true,
-      include_in_net_worth: include_in_net_worth !== false,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    };
-
-    if (user) {
-      const { data, error } = await supabase
-        .from('accounts')
-        .insert({
-          id: newAccount.id,
-          user_id: user.id,
-          name: newAccount.name,
-          type: newAccount.type,
-          color: newAccount.color,
-          icon: newAccount.icon,
-          initial_balance: newAccount.initial_balance,
-          current_balance: newAccount.current_balance,
-          is_active: newAccount.is_active,
-          include_in_net_worth: newAccount.include_in_net_worth,
-        })
-        .select()
-        .single();
-
-      if (!error && data) {
-        return NextResponse.json({ account: data }, { status: 201 });
-      }
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    inMemoryAccounts.set(newAccount.id, newAccount);
-    return NextResponse.json({ account: newAccount }, { status: 201 });
+    const roundedInit = Math.round(initBal * 100) / 100;
+    const { data, error } = await supabase
+      .from('accounts')
+      .insert({
+        user_id: user.id,
+        name: String(name).trim(),
+        type,
+        color: color || '#3b82f6',
+        icon: icon || 'wallet',
+        initial_balance: roundedInit,
+        current_balance: roundedInit,
+        is_active: true,
+        include_in_net_worth: include_in_net_worth !== false,
+      })
+      .select()
+      .single();
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+
+    return NextResponse.json({ account: data }, { status: 201 });
   } catch (err: any) {
     return NextResponse.json(
       { error: err.message || 'Internal Server Error' },

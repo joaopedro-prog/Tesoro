@@ -4,48 +4,48 @@
 
 @layer base {
   :root {
-    --background: #f8fafc;
-    --foreground: #0f172a;
+    --background: #f4f5f7;
+    --foreground: #09090b;
     --card: #ffffff;
-    --card-foreground: #0f172a;
+    --card-foreground: #09090b;
     --popover: #ffffff;
-    --popover-foreground: #0f172a;
+    --popover-foreground: #09090b;
     --primary: #10b981;
     --primary-foreground: #ffffff;
-    --secondary: #f1f5f9;
-    --secondary-foreground: #0f172a;
-    --muted: #f1f5f9;
+    --secondary: #eef0f4;
+    --secondary-foreground: #09090b;
+    --muted: #eef0f4;
     --muted-foreground: #64748b;
-    --accent: #f1f5f9;
-    --accent-foreground: #0f172a;
+    --accent: #e5e7eb;
+    --accent-foreground: #09090b;
     --destructive: #f43f5e;
     --destructive-foreground: #ffffff;
-    --border: #e2e8f0;
-    --input: #e2e8f0;
-    --ring: #10b981;
-    --radius: 0.75rem;
+    --border: #e4e4e7;
+    --input: #e4e4e7;
+    --ring: #60a5fa;
+    --radius: 1.25rem;
   }
 
   .dark {
-    --background: #09090b;
-    --foreground: #f8fafc;
-    --card: #141417;
-    --card-foreground: #f8fafc;
-    --popover: #141417;
-    --popover-foreground: #f8fafc;
+    --background: #08080a;
+    --foreground: #f4f4f5;
+    --card: #121216;
+    --card-foreground: #f4f4f5;
+    --popover: #16161b;
+    --popover-foreground: #f4f4f5;
     --primary: #10b981;
     --primary-foreground: #ffffff;
-    --secondary: #27272a;
-    --secondary-foreground: #f8fafc;
-    --muted: #1e1e24;
-    --muted-foreground: #94a3b8;
-    --accent: #27272a;
-    --accent-foreground: #f8fafc;
+    --secondary: #1b1b21;
+    --secondary-foreground: #f4f4f5;
+    --muted: #18181d;
+    --muted-foreground: #8b8b96;
+    --accent: #22222a;
+    --accent-foreground: #f4f4f5;
     --destructive: #f43f5e;
     --destructive-foreground: #ffffff;
-    --border: #27272a;
-    --input: #27272a;
-    --ring: #10b981;
+    --border: #23232a;
+    --input: #23232a;
+    --ring: #60a5fa;
   }
 }
 
@@ -54,9 +54,32 @@
     @apply border-border;
   }
   body {
-    @apply bg-background text-foreground antialiased selection:bg-emerald-500 selection:text-white;
+    @apply bg-background text-foreground antialiased selection:bg-blue-500 selection:text-white;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
+}
+
+/* Bento hatched bar texture (inspired by obsidian dashboard aesthetic) */
+.bento-hatch {
+  background-color: rgba(255, 255, 255, 0.035);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.045),
+    rgba(255, 255, 255, 0.045) 3px,
+    transparent 3px,
+    transparent 7px
+  );
+}
+
+:root:not(.dark) .bento-hatch {
+  background-color: rgba(15, 23, 42, 0.04);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(15, 23, 42, 0.06),
+    rgba(15, 23, 42, 0.06) 3px,
+    transparent 3px,
+    transparent 7px
+  );
 }
 
 /* Custom Scrollbars */
@@ -68,9 +91,9 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(156, 163, 175, 0.4);
+  background: rgba(148, 163, 184, 0.25);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(156, 163, 175, 0.6);
+  background: rgba(148, 163, 184, 0.45);
 }

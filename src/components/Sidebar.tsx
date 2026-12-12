@@ -13,7 +13,6 @@ import {
   Settings,
   ChevronLeft,
   ChevronRight,
-  ShieldCheck,
   Zap,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -55,23 +54,23 @@ export function Sidebar() {
   return (
     <aside
       className={cn(
-        'hidden md:flex flex-col border-r border-border/70 bg-card/50 backdrop-blur-md transition-all duration-300 ease-in-out relative select-none shrink-0 z-30',
-        isCollapsed ? 'w-[76px]' : 'w-64'
+        'hidden md:flex flex-col border-r border-border/60 bg-card/70 dark:bg-[#0c0c0f] backdrop-blur-xl transition-all duration-300 ease-in-out relative select-none shrink-0 z-30',
+        isCollapsed ? 'w-[76px]' : 'w-60'
       )}
     >
       {/* Brand Header */}
-      <div className="h-16 flex items-center px-4 border-b border-border/50 justify-between">
+      <div className="h-16 flex items-center px-4 border-b border-border/40 justify-between">
         <Link href="/" className="flex items-center gap-3 overflow-hidden">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center text-white font-bold shadow-md shadow-emerald-500/20 shrink-0">
-            <Zap className="w-5 h-5 fill-white" />
+          <div className="w-9 h-9 rounded-xl bg-foreground text-background flex items-center justify-center font-bold shadow-sm shrink-0">
+            <Zap className="w-4 h-4 fill-current" />
           </div>
           {!isCollapsed && (
             <div className="flex flex-col leading-tight">
-              <span className="font-bold text-base tracking-tight text-foreground flex items-center gap-1.5">
-                Meu Financeiro
+              <span className="font-bold text-base tracking-tight text-foreground">
+                Tesoro
               </span>
-              <span className="text-[10px] uppercase font-semibold tracking-wider text-emerald-500">
-                PWA Desktop Pro
+              <span className="text-[10px] uppercase font-semibold tracking-wider text-muted-foreground">
+                Finanças Pessoais
               </span>
             </div>
           )}
@@ -93,16 +92,16 @@ export function Sidebar() {
               href={item.href}
               title={isCollapsed ? item.name : undefined}
               className={cn(
-                'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all group relative',
+                'flex items-center gap-3 px-3 py-2.5 rounded-2xl text-sm font-medium transition-all group relative',
                 isActive
-                  ? 'bg-emerald-500 text-white shadow-sm shadow-emerald-500/25 font-semibold'
+                  ? 'bg-foreground text-background shadow-md font-semibold'
                   : 'text-muted-foreground hover:text-foreground hover:bg-secondary/70'
               )}
             >
               <Icon
                 className={cn(
                   'w-5 h-5 shrink-0 transition-transform group-hover:scale-105',
-                  isActive ? 'text-white' : 'text-muted-foreground group-hover:text-foreground'
+                  isActive ? 'text-background' : 'text-muted-foreground group-hover:text-foreground'
                 )}
               />
               {!isCollapsed && (
@@ -113,8 +112,8 @@ export function Sidebar() {
                   className={cn(
                     'text-[10px] font-bold px-1.5 py-0.5 rounded-md uppercase tracking-wider',
                     isActive
-                      ? 'bg-white/20 text-white'
-                      : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                      ? 'bg-background/15 text-background'
+                      : 'bg-blue-500/15 text-blue-400'
                   )}
                 >
                   {item.badge}
@@ -125,20 +124,8 @@ export function Sidebar() {
         })}
       </nav>
 
-      {/* Footer Banner & Collapse Trigger */}
-      <div className="p-3 border-t border-border/50 space-y-2">
-        {!isCollapsed && (
-          <div className="p-3 rounded-xl bg-secondary/50 border border-border/50 text-xs">
-            <div className="flex items-center gap-2 text-emerald-500 font-semibold mb-1">
-              <ShieldCheck className="w-4 h-4" />
-              <span>RLS & Offline Seguro</span>
-            </div>
-            <p className="text-[11px] text-muted-foreground leading-relaxed">
-              Consistência contábil rigorosa com recálculo atômico e sincronização.
-            </p>
-          </div>
-        )}
-
+      {/* Collapse Trigger */}
+      <div className="p-3 border-t border-border/50">
         <button
           onClick={toggleCollapse}
           className="w-full flex items-center justify-center p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors text-xs font-medium gap-2"

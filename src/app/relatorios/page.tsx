@@ -9,9 +9,10 @@ import { AppShell } from '@/components/AppShell';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { formatCurrency } from '@/lib/utils';
-import { useFinance } from '@/lib/store/FinanceContext';
+import { useFinance, type PersistedTransaction } from '@/lib/store/FinanceContext';
 import { RevenueExpenseChart } from '@/components/dashboard/RevenueExpenseChart';
 import { CategoryDonutChart } from '@/components/dashboard/CategoryDonutChart';
+import { TransactionDetailModal } from '@/components/modals/TransactionDetailModal';
 
 export default function RelatoriosPage() {
   const {
@@ -20,6 +21,8 @@ export default function RelatoriosPage() {
     categoryBreakdown,
     monthlyComparisonSeries,
   } = useFinance();
+
+  const [inspectedTx, setInspectedTx] = React.useState<PersistedTransaction | null>(null);
 
   const receitas = metrics.monthlyIncome;
   const despesas = metrics.monthlyExpense;
@@ -135,9 +138,17 @@ export default function RelatoriosPage() {
 
       {/* Visual Analytics Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <CategoryDonutChart data={categoryBreakdown} />
+        <CategoryDonutChart
+          data={categoryBreakdown}
+          onInspectTransaction={(tx) => setInspectedTx(tx)}
+        />
         <RevenueExpenseChart data={monthlyComparisonSeries} />
       </div>
+
+      <TransactionDetailModal
+        transaction={inspectedTx}
+        onClose={() => setInspectedTx(null)}
+      />
     </AppShell>
   );
 }

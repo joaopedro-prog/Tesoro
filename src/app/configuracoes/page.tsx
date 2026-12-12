@@ -22,16 +22,37 @@ import { useFinance } from '@/lib/store/FinanceContext';
 import { formatCurrency } from '@/lib/utils';
 
 export default function ConfiguracoesPage() {
-  const { categories } = useFinance();
-  const [name, setName] = React.useState('João Pedro');
-  const [email, setEmail] = React.useState('joao.pedro@exemplo.com');
-  const [goal, setGoal] = React.useState('50000');
+  const { categories, userProfile, goalTarget, updateUserProfile } = useFinance();
+  const [name, setName] = React.useState('');
+  const [email, setEmail] = React.useState('');
+  const [goal, setGoal] = React.useState('');
+  const [isSaving, setIsSaving] = React.useState(false);
   const [isSaved, setIsSaved] = React.useState(false);
 
-  const handleSave = (e: React.FormEvent) => {
+  React.useEffect(() => {
+    if (userProfile) {
+      setName(userProfile.fullName);
+      setEmail(userProfile.email);
+    }
+  }, [userProfile]);
+
+  React.useEffect(() => {
+    setGoal(goalTarget > 0 ? String(goalTarget) : '');
+  }, [goalTarget]);
+
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSaved(true);
-    setTimeout(() => setIsSaved(false), 2000);
+    setIsSaving(true);
+    try {
+      await updateUserProfile({
+        fullName: name,
+        goalTarget: Number(goal) || 0,
+      });
+      setIsSaved(true);
+      setTimeout(() => setIsSaved(false), 2000);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -80,7 +101,8 @@ export default function ConfiguracoesPage() {
                   <Input
                     type="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    disabled
+                    placeholder="Carregando..."
                   />
                 </div>
               </div>
@@ -92,6 +114,8 @@ export default function ConfiguracoesPage() {
                   </label>
                   <Input
                     type="number"
+                    min="0"
+                    placeholder="Ex: 50000"
                     value={goal}
                     onChange={(e) => setGoal(e.target.value)}
                   />
@@ -115,9 +139,9 @@ export default function ConfiguracoesPage() {
                   <span />
                 )}
 
-                <Button type="submit" variant="emerald" size="sm">
+                <Button type="submit" variant="emerald" size="sm" disabled={isSaving}>
                   <Save className="w-4 h-4" />
-                  <span>Salvar Alterações</span>
+                  <span>{isSaving ? 'Salvando...' : 'Salvar Alterações'}</span>
                 </Button>
               </div>
             </form>

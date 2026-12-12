@@ -29,78 +29,47 @@ export async function POST(
     }
 
     const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+    const { data: { user } } = await supabase.auth.getUser();
 
-    let account: Account;
-    let invoice: CreditCardInvoice;
-    let card: CreditCard;
-
-    if (user) {
-      // 1. Fetch invoice and ensure ownership
-      const { data: invData, error: invError } = await supabase
-        .from('credit_card_invoices')
-        .select(`
-          *,
-          card:credit_cards(*)
-        `)
-        .eq('id', invoiceId)
-        .eq('user_id', user.id)
-        .single();
-
-      if (invError || !invData) {
-        return NextResponse.json(
-          { error: 'Invoice not found or access denied' },
-          { status: 404 }
-        );
-      }
-      invoice = invData as CreditCardInvoice;
-      card = (invData as any).card as CreditCard;
-
-      // 2. Fetch paying bank account and enforce IDOR mitigation
-      const { data: accData, error: accError } = await supabase
-        .from('accounts')
-        .select('*')
-        .eq('id', payment_account_id)
-        .eq('user_id', user.id)
-        .single();
-
-      if (accError || !accData) {
-        return NextResponse.json(
-          { error: 'Payment account not authorized or not found' },
-          { status: 403 }
-        );
-      }
-      account = accData as Account;
-    } else {
-      // Standalone / mock fallback
-      account = {
-        id: payment_account_id,
-        name: 'Conta Corrente',
-        type: 'checking',
-        initial_balance: 5000.0,
-        current_balance: 5000.0,
-        is_active: true,
-        include_in_net_worth: true,
-      };
-      card = {
-        id: 'card-1',
-        name: 'Nubank Roxinho',
-        brand: 'Mastercard',
-        credit_limit: 8000.0,
-        closing_day: 15,
-        due_day: 22,
-      };
-      invoice = {
-        id: invoiceId,
-        card_id: card.id,
-        reference_month: '2026-11',
-        closing_date: '2026-11-15',
-        due_date: '2026-11-22',
-        total_amount: numAmount || 1000.0,
-        paid_amount: 0.0,
-        status: 'open',
-      };
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+
+    // 1. Fetch invoice and ensure ownership
+    const { data: invData, error: invError } = await supabase
+      .from('credit_card_invoices')
+      .select(`
+        *,
+        card:credit_cards(*)
+      `)
+      .eq('id', invoiceId)
+      .eq('user_id', user.id)
+      .single();
+
+    if (invError || !invData) {
+      return NextResponse.json(
+        { error: 'Invoice not found or access denied' },
+        { status: 404 }
+      );
+    }
+    const invoice = invData as CreditCardInvoice;
+    const card = (invData as any).card as CreditCard;
+
+    // 2. Fetch paying bank account and enforce IDOR mitigation
+    const { data: accData, error: accError } = await supabase
+      .from('accounts')
+      .select('*')
+      .eq('id', payment_account_id)
+      .eq('user_id', user.id)
+      .single();
+
+    if (accError || !accData) {
+      return NextResponse.json(
+        { error: 'Payment account not authorized or not found' },
+        { status: 403 }
+      );
+    }
+    const account = accData as Account;
 
     // Execute domain engine logic
     const result = payCreditCardInvoice(

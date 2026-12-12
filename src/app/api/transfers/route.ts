@@ -79,64 +79,43 @@ export async function POST(request: NextRequest) {
     const effectiveDate = transfer_date || new Date().toISOString().split('T')[0];
 
     const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+    const { data: { user } } = await supabase.auth.getUser();
 
-    let sourceAccount: Account;
-    let destAccount: Account;
-
-    if (user) {
-      // Fetch both accounts from database ensuring user ownership
-      const { data: srcData, error: srcError } = await supabase
-        .from('accounts')
-        .select('*')
-        .eq('id', source_account_id)
-        .eq('user_id', user.id)
-        .single();
-
-      if (srcError || !srcData) {
-        return NextResponse.json(
-          { error: 'Source account not found or access denied' },
-          { status: 404 }
-        );
-      }
-
-      const { data: dstData, error: dstError } = await supabase
-        .from('accounts')
-        .select('*')
-        .eq('id', destination_account_id)
-        .eq('user_id', user.id)
-        .single();
-
-      if (dstError || !dstData) {
-        return NextResponse.json(
-          { error: 'Destination account not found or access denied' },
-          { status: 404 }
-        );
-      }
-
-      sourceAccount = srcData as Account;
-      destAccount = dstData as Account;
-    } else {
-      // Standalone / mock fallback accounts
-      sourceAccount = {
-        id: source_account_id,
-        name: 'Conta Origem',
-        type: 'checking',
-        initial_balance: 5000.0,
-        current_balance: 5000.0,
-        is_active: true,
-        include_in_net_worth: true,
-      };
-      destAccount = {
-        id: destination_account_id,
-        name: 'Conta Destino',
-        type: 'savings',
-        initial_balance: 1000.0,
-        current_balance: 1000.0,
-        is_active: true,
-        include_in_net_worth: true,
-      };
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+
+    // Fetch both accounts from database ensuring user ownership
+    const { data: srcData, error: srcError } = await supabase
+      .from('accounts')
+      .select('*')
+      .eq('id', source_account_id)
+      .eq('user_id', user.id)
+      .single();
+
+    if (srcError || !srcData) {
+      return NextResponse.json(
+        { error: 'Source account not found or access denied' },
+        { status: 404 }
+      );
+    }
+
+    const { data: dstData, error: dstError } = await supabase
+      .from('accounts')
+      .select('*')
+      .eq('id', destination_account_id)
+      .eq('user_id', user.id)
+      .single();
+
+    if (dstError || !dstData) {
+      return NextResponse.json(
+        { error: 'Destination account not found or access denied' },
+        { status: 404 }
+      );
+    }
+
+    const sourceAccount = srcData as Account;
+    const destAccount = dstData as Account;
 
     // Execute domain engine logic
     const result = executeNeutralTransfer(

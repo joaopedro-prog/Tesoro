@@ -8,8 +8,12 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://mock.supabase.co';
-  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'mock-anon-key';
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (!supabaseUrl || !supabaseKey) {
+    return response;
+  }
 
   const supabase = createServerClient(supabaseUrl, supabaseKey, {
     cookies: {
@@ -77,10 +81,7 @@ export async function updateSession(request: NextRequest) {
     request.nextUrl.pathname.startsWith('/icons/') ||
     request.nextUrl.pathname.startsWith('/_next');
 
-  // Allow navigation in development / sandbox mode if credentials are mock
-  const isMockMode = supabaseUrl.includes('mock.supabase.co');
-
-  if (!user && !isPublicRoute && !isMockMode) {
+  if (!user && !isPublicRoute) {
     const url = request.nextUrl.clone();
     url.pathname = '/login';
     return NextResponse.redirect(url);
