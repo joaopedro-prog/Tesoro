@@ -1,9 +1,8 @@
 'use client';
 
 import * as React from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Zap, Lock, Mail, ArrowRight, ShieldCheck } from 'lucide-react';
+import { Zap, Lock, Mail, ArrowRight } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -29,25 +28,16 @@ export default function LoginPage() {
       });
 
       if (authError) {
-        // If credentials are mock or fail in local dev, allow seamless sandbox entry
-        if (authError.message.includes('fetch failed') || authError.message.includes('mock')) {
-          router.push('/');
-          return;
-        }
         setError(authError.message);
       } else {
+        router.refresh();
         router.push('/');
       }
     } catch {
-      // In sandbox mode without live Supabase env, proceed to dashboard
-      router.push('/');
+      setError('Não foi possível conectar ao serviço de autenticação.');
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleDemoLogin = () => {
-    router.push('/');
   };
 
   return (
@@ -85,6 +75,7 @@ export default function LoginPage() {
               <Input
                 type="email"
                 required
+                autoComplete="email"
                 placeholder="seu.email@exemplo.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -102,6 +93,7 @@ export default function LoginPage() {
               <Input
                 type="password"
                 required
+                autoComplete="current-password"
                 placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -114,24 +106,7 @@ export default function LoginPage() {
             {loading ? 'Entrando...' : 'Entrar no Sistema'}
             <ArrowRight className="w-4 h-4 ml-1.5" />
           </Button>
-
-          <Button
-            type="button"
-            variant="secondary"
-            className="w-full"
-            onClick={handleDemoLogin}
-          >
-            <ShieldCheck className="w-4 h-4 mr-1.5 text-emerald-500" />
-            Entrar no Modo Sandbox Demo
-          </Button>
         </form>
-
-        <div className="text-center text-xs text-muted-foreground pt-2 border-t border-border/40">
-          Não possui uma conta?{' '}
-          <Link href="/cadastro" className="font-semibold text-emerald-500 hover:underline">
-            Cadastre-se gratuitamente
-          </Link>
-        </div>
       </Card>
     </div>
   );
