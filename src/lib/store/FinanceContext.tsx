@@ -424,7 +424,17 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         const nowIso = new Date().toISOString();
         const currentMonth = getCurrentMonthISO();
 
+        const newlyAddedAlerts: Array<{
+          id: string;
+          type: 'income' | 'expense' | 'credit_card_expense';
+          amount: number;
+          description: string;
+          originName?: string;
+        }> = [];
+        let isSubsequentSync = false;
+
         setState((prev) => {
+          isSubsequentSync = prev.pluggyItems.some((i) => i.itemId === itemId);
           const nextAccounts = [...prev.accounts];
           const nextCards = [...prev.cards];
           const nextInvoices = [...prev.invoices];
@@ -581,6 +591,18 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
 
             mergedTransactions.push(txObj);
             if (rawTx.external_id) seenExternal.add(rawTx.external_id);
+
+            const originName = isCard
+              ? nextCards.find((c) => c.id === txObj.credit_card_id)?.name || connectorName
+              : nextAccounts.find((a) => a.id === txObj.account_id)?.name || connectorName;
+
+            newlyAddedAlerts.push({
+              id: txObj.id,
+              type: isCard ? 'credit_card_expense' : isIncome ? 'income' : 'expense',
+              amount: txObj.amount,
+              description: txObj.description,
+              originName,
+            });
           }
 
           mergedTransactions.sort((a, b) =>
@@ -623,6 +645,14 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         setSyncMessage(
           `Sincronizado (${connectorName}): ${pluggyAccounts.length} conta(s) e ${pluggyTxs.length} transação(ões) reais carregadas.`
         );
+
+        if (isSubsequentSync && newlyAddedAlerts.length > 0) {
+          void fetch('/api/notifications/transaction', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ transactions: newlyAddedAlerts.slice(0, 5) }),
+          }).catch(() => {});
+        }
 
         // Persist connection itemId to Supabase so any device (PC/mobile) loads it automatically
         try {
@@ -719,6 +749,14 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addTransaction = React.useCallback((data: any) => {
+    let createdAlert: {
+      id: string;
+      type: 'income' | 'expense' | 'credit_card_expense';
+      amount: number;
+      description: string;
+      originName?: string;
+    } | null = null;
+
     setState((prev) => {
       const amount = Math.abs(Number(data.amount || 0));
       const nowIso = new Date().toISOString();
@@ -791,12 +829,32 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
             })
           : prev.accounts;
 
+      const originName = isCard
+        ? prev.cards.find((c) => c.id === data.credit_card_id)?.name
+        : prev.accounts.find((a) => a.id === data.account_id)?.name;
+
+      createdAlert = {
+        id: newTx.id,
+        type: isCard ? 'credit_card_expense' : data.type === 'income' ? 'income' : 'expense',
+        amount,
+        description: newTx.description,
+        originName,
+      };
+
       return {
         ...prev,
         accounts: nextAccounts,
         transactions: [newTx, ...prev.transactions],
       };
     });
+
+    if (createdAlert) {
+      void fetch('/api/notifications/transaction', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ transaction: createdAlert }),
+      }).catch(() => {});
+    }
   }, []);
 
   const payInvoice = React.useCallback(

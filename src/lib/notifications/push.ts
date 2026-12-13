@@ -26,7 +26,54 @@ export interface NotificationPrefs {
   push_enabled: boolean;
   notify_3_days_before: boolean;
   notify_on_due_day: boolean;
+  notify_new_transactions?: boolean;
   timezone: string;
+}
+
+export interface TransactionAlertInput {
+  id: string;
+  type: 'income' | 'expense' | 'credit_card_expense' | 'transfer_in' | 'transfer_out' | 'invoice_payment';
+  amount: number;
+  description: string;
+  originName?: string;
+}
+
+export function buildTransactionPushPayload(tx: TransactionAlertInput): PushNotificationPayload {
+  const amountStr = formatBRL(Math.abs(Number(tx.amount) || 0));
+  const originSuffix = tx.originName ? ` • ${tx.originName}` : '';
+  const desc = tx.description || 'Movimentação';
+  const url = tx.id ? `/transacoes?tx=${encodeURIComponent(tx.id)}` : '/transacoes';
+
+  if (tx.type === 'income') {
+    return {
+      title: `💚 Entrada detectada • +${amountStr}`,
+      body: `${desc}${originSuffix}`,
+      url,
+      tag: `tx-${tx.id}`,
+      icon: '/icons/icon-192x192.png',
+      badge: '/icons/icon-192x192.png',
+    };
+  }
+
+  if (tx.type === 'credit_card_expense') {
+    return {
+      title: `💳 Saída detectada no cartão • -${amountStr}`,
+      body: `${desc}${originSuffix}`,
+      url,
+      tag: `tx-${tx.id}`,
+      icon: '/icons/icon-192x192.png',
+      badge: '/icons/icon-192x192.png',
+    };
+  }
+
+  return {
+    title: `💸 Saída detectada • -${amountStr}`,
+    body: `${desc}${originSuffix}`,
+    url,
+    tag: `tx-${tx.id}`,
+    icon: '/icons/icon-192x192.png',
+    badge: '/icons/icon-192x192.png',
+  };
 }
 
 export interface PushNotificationPayload {

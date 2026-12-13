@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildTransactionPushPayload,
   diffDaysISO,
   evaluateDueReminders,
   type DueReminderRecord,
@@ -93,5 +94,39 @@ describe('Push Notifications: Due Date Evaluation (3 days before & due today)', 
       notify_on_due_day: true,
     });
     assert.equal(disabled.length, 0);
+  });
+
+  it('builds formatted Entrada detectada / Saída detectada payloads for new transactions', () => {
+    const incomePayload = buildTransactionPushPayload({
+      id: 'tx-in-1',
+      type: 'income',
+      amount: 3500.5,
+      description: 'Pix recebido - Cliente',
+      originName: 'Inter',
+    });
+    assert.match(incomePayload.title, /Entrada detectada/);
+    assert.match(incomePayload.title, /3\.500,50/);
+    assert.match(incomePayload.body, /Pix recebido - Cliente • Inter/);
+
+    const expensePayload = buildTransactionPushPayload({
+      id: 'tx-out-1',
+      type: 'expense',
+      amount: 89.9,
+      description: 'Supermercado',
+      originName: 'Itaú',
+    });
+    assert.match(expensePayload.title, /Saída detectada/);
+    assert.match(expensePayload.title, /89,90/);
+    assert.match(expensePayload.body, /Supermercado • Itaú/);
+
+    const cardPayload = buildTransactionPushPayload({
+      id: 'tx-card-1',
+      type: 'credit_card_expense',
+      amount: 199.0,
+      description: 'Assinatura',
+      originName: 'Itaú Platinum',
+    });
+    assert.match(cardPayload.title, /Saída detectada no cartão/);
+    assert.match(cardPayload.title, /199,00/);
   });
 });

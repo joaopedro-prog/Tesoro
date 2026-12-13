@@ -42,6 +42,7 @@ export function NotificationSettingsCard() {
   const [pushEnabled, setPushEnabled] = React.useState(true);
   const [notify3Days, setNotify3Days] = React.useState(true);
   const [notifyDueToday, setNotifyDueToday] = React.useState(true);
+  const [notifyNewTx, setNotifyNewTx] = React.useState(true);
   const [devices, setDevices] = React.useState<SavedSub[]>([]);
   const [logs, setLogs] = React.useState<NotificationLog[]>([]);
   const [loading, setLoading] = React.useState(false);
@@ -66,6 +67,7 @@ export function NotificationSettingsCard() {
           setPushEnabled(data.preferences.push_enabled !== false);
           setNotify3Days(data.preferences.notify_3_days_before !== false);
           setNotifyDueToday(data.preferences.notify_on_due_day !== false);
+          setNotifyNewTx(data.preferences.notify_new_transactions !== false);
         }
       }
     } catch {
@@ -142,15 +144,18 @@ export function NotificationSettingsCard() {
     push_enabled?: boolean;
     notify_3_days_before?: boolean;
     notify_on_due_day?: boolean;
+    notify_new_transactions?: boolean;
   }) => {
     const next = {
       push_enabled: patch.push_enabled ?? pushEnabled,
       notify_3_days_before: patch.notify_3_days_before ?? notify3Days,
       notify_on_due_day: patch.notify_on_due_day ?? notifyDueToday,
+      notify_new_transactions: patch.notify_new_transactions ?? notifyNewTx,
     };
     setPushEnabled(next.push_enabled);
     setNotify3Days(next.notify_3_days_before);
     setNotifyDueToday(next.notify_on_due_day);
+    setNotifyNewTx(next.notify_new_transactions);
 
     await fetch('/api/notifications/subscribe', {
       method: 'PATCH',
@@ -249,7 +254,28 @@ export function NotificationSettingsCard() {
       </div>
 
       {/* Rules */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+        <button
+          type="button"
+          onClick={() => updatePref({ notify_new_transactions: !notifyNewTx })}
+          className={cn(
+            'rounded-2xl border p-3.5 flex items-center justify-between gap-3 text-left transition-colors',
+            notifyNewTx
+              ? 'bg-secondary/70 border-violet-500/30'
+              : 'bg-secondary/30 border-border/50 opacity-70'
+          )}
+        >
+          <div>
+            <div className="text-xs font-semibold text-foreground">Novas movimentações</div>
+            <div className="text-[11px] text-muted-foreground">
+              Entrada ou saída detectada
+            </div>
+          </div>
+          <Badge variant={notifyNewTx ? 'info' : 'outline'}>
+            {notifyNewTx ? 'Ativo' : 'Off'}
+          </Badge>
+        </button>
+
         <button
           type="button"
           onClick={() => updatePref({ notify_3_days_before: !notify3Days })}
