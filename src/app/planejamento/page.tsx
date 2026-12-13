@@ -268,16 +268,21 @@ export default function PlanejamentoPage() {
             </div>
           </div>
 
-          {/* 5-Indicator Structure */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+          {/* 2x2 Clean Bento KPI Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             {/* 1. Saldo esperado hoje */}
-            <div className="rounded-2xl bg-secondary/70 dark:bg-[#17171d] border border-border/60 p-3.5">
-              <div className="text-[11px] text-muted-foreground">
-                1. Saldo esperado (dia {clampedCompareDay})
+            <div className="rounded-2xl bg-secondary/70 dark:bg-[#17171d] border border-border/60 p-4 flex flex-col justify-between gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted-foreground">
+                  Saldo esperado (dia {String(clampedCompareDay).padStart(2, '0')})
+                </span>
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-background/60 text-muted-foreground">
+                  Projeção
+                </span>
               </div>
               <div
                 className={cn(
-                  'text-lg font-bold tabular-nums mt-1',
+                  'text-2xl font-bold tabular-nums tracking-tight',
                   expectedOnCompareDay >= 0 ? 'text-foreground' : 'text-rose-400'
                 )}
               >
@@ -286,12 +291,14 @@ export default function PlanejamentoPage() {
             </div>
 
             {/* 2. Saldo bancário real */}
-            <div className="rounded-2xl bg-secondary/70 dark:bg-[#17171d] border border-border/60 p-3.5">
-              <div className="text-[11px] text-muted-foreground flex items-center gap-1">
-                <Wallet className="w-3 h-3" />
-                2. Saldo bancário real
+            <div className="rounded-2xl bg-secondary/70 dark:bg-[#17171d] border border-border/60 p-4 flex flex-col justify-between gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted-foreground">
+                  Saldo bancário real
+                </span>
+                <Wallet className="w-4 h-4 text-muted-foreground" />
               </div>
-              <div className="text-lg font-bold tabular-nums text-foreground mt-1">
+              <div className="text-2xl font-bold tabular-nums tracking-tight text-foreground">
                 {formatCurrency(realBalance)}
               </div>
             </div>
@@ -299,18 +306,23 @@ export default function PlanejamentoPage() {
             {/* 3. Desvio positivo/negativo da projeção */}
             <div
               className={cn(
-                'rounded-2xl border p-3.5',
+                'rounded-2xl border p-4 flex flex-col justify-between gap-2',
                 isSurplus
-                  ? 'bg-emerald-500/15 border-emerald-500/30'
-                  : 'bg-rose-500/15 border-rose-500/30'
+                  ? 'bg-emerald-500/10 border-emerald-500/30'
+                  : 'bg-rose-500/10 border-rose-500/30'
               )}
             >
-              <div className="text-[11px] text-muted-foreground">
-                3. Desvio ({isSurplus ? 'sobrando' : 'faltando'})
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted-foreground">
+                  Desvio da projeção
+                </span>
+                <Badge variant={isSurplus ? 'success' : 'destructive'} className="text-[10px]">
+                  {isSurplus ? 'Sobrando' : 'Faltando'}
+                </Badge>
               </div>
               <div
                 className={cn(
-                  'text-lg font-bold tabular-nums mt-1',
+                  'text-2xl font-bold tabular-nums tracking-tight',
                   isSurplus ? 'text-emerald-400' : 'text-rose-400'
                 )}
               >
@@ -322,53 +334,32 @@ export default function PlanejamentoPage() {
             {/* 4. Dinheiro efetivamente disponível para guardar (D = S - G - P) */}
             <div
               className={cn(
-                'rounded-2xl border p-3.5',
+                'rounded-2xl border p-4 flex flex-col justify-between gap-2',
                 saveResult.availableToSave > 0
-                  ? 'bg-blue-500/15 border-blue-500/35'
+                  ? 'bg-blue-500/10 border-blue-500/35'
                   : 'bg-secondary/70 dark:bg-[#17171d] border-border/60'
               )}
             >
-              <div className="text-[11px] text-muted-foreground flex items-center gap-1">
-                <PiggyBank className="w-3 h-3 text-blue-400" />
-                4. Disponível para guardar
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted-foreground">
+                  Disponível para guardar
+                </span>
+                <PiggyBank className="w-4 h-4 text-blue-400" />
               </div>
-              <div
-                className={cn(
-                  'text-lg font-bold tabular-nums mt-1',
-                  saveResult.availableToSave > 0 ? 'text-blue-400' : 'text-muted-foreground'
-                )}
-              >
-                {formatCurrency(saveResult.availableToSave)}
-              </div>
-              <div className="text-[10px] text-muted-foreground mt-0.5 tabular-nums">
-                S−G−P • Faltam {formatCurrency(saveResult.G)} de gastos
+              <div>
+                <div
+                  className={cn(
+                    'text-2xl font-bold tabular-nums tracking-tight',
+                    saveResult.availableToSave > 0 ? 'text-blue-400' : 'text-muted-foreground'
+                  )}
+                >
+                  {formatCurrency(saveResult.availableToSave)}
+                </div>
+                <div className="text-[11px] text-muted-foreground mt-1 tabular-nums">
+                  Restam {formatCurrency(saveResult.G)} de gastos • Piso {formatCurrency(saveResult.P)}
+                </div>
               </div>
             </div>
-          </div>
-
-          {/* 5. Separate Tracking: Progresso da Reserva Acumulada vs. Margem Mensal */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <AccelerationGauge
-              label="5. Reserva Acumulada"
-              value={reserveProgressPct}
-              displayValue={reserveTarget > 0 ? `${Math.round(reserveProgressPct)}%` : formatCurrency(reserveCurrent)}
-              tone="blue"
-              compact
-              subtitle={
-                reserveTarget > 0
-                  ? `${formatCurrency(reserveCurrent)} de ${formatCurrency(reserveTarget)}`
-                  : `${formatCurrency(reserveCurrent)} acumulados (defina meta em Configurações)`
-              }
-            />
-
-            <AccelerationGauge
-              label="Margem do Mês"
-              value={healthPct}
-              displayValue={`${healthPct.toFixed(0)}%`}
-              tone="health"
-              compact
-              subtitle={`Entradas ${formatCurrency(projection.totalIncome)} • Saídas ${formatCurrency(projection.totalExpense)} • Superávit ${formatCurrency(monthlySurplus)}`}
-            />
           </div>
         </Card>
 
