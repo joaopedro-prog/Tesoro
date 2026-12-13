@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ChevronLeft,
@@ -10,6 +11,7 @@ import {
   User,
   Zap,
   LogOut,
+  Bell,
 } from 'lucide-react';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { Button } from '@/components/ui/Button';
@@ -142,6 +144,15 @@ export function Header({
           <Plus className="w-4 h-4" />
           <span className="hidden sm:inline">Nova Movimentação</span>
         </Button>
+
+        {/* Notifications Shortcut */}
+        <Link
+          href="/configuracoes#notificacoes"
+          className="w-9 h-9 rounded-full border border-border/70 bg-card hover:bg-secondary/70 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+          title="Notificações Push"
+        >
+          <Bell className="w-4 h-4" />
+        </Link>
 
         {/* Theme Toggle */}
         <ThemeToggle />

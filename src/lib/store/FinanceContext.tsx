@@ -323,6 +323,83 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     }
   }, [state, isHydrated]);
 
+  // Sync due bills & open credit card invoices to Supabase `due_reminders` for push alerts
+  const lastDueSyncHashRef = React.useRef<string>('');
+  React.useEffect(() => {
+    if (!isHydrated || !userProfile?.id) return;
+
+    const remindersPayload: Array<{
+      user_id: string;
+      source_key: string;
+      kind: 'bill' | 'invoice';
+      title: string;
+      amount: number;
+      due_date: string;
+      is_paid: boolean;
+      url: string;
+      updated_at: string;
+    }> = [];
+
+    const nowIso = new Date().toISOString();
+
+    // 1. Pending expense transactions (bills)
+    for (const tx of state.transactions) {
+      if (tx.status === 'cancelled' || tx.is_considered === false) continue;
+      if (tx.type !== 'expense' && tx.type !== 'credit_card_expense') continue;
+      if (tx.status !== 'pending') continue;
+      remindersPayload.push({
+        user_id: userProfile.id,
+        source_key: `tx-${tx.id}`,
+        kind: 'bill',
+        title: tx.custom_description || tx.description,
+        amount: tx.amount,
+        due_date: tx.competence_date.slice(0, 10),
+        is_paid: false,
+        url: `/transacoes?tx=${encodeURIComponent(tx.id)}`,
+        updated_at: nowIso,
+      });
+    }
+
+    // 2. Open credit card invoices
+    for (const inv of state.invoices) {
+      if (inv.status === 'paid') continue;
+      const remaining = Math.max(inv.total_amount - inv.paid_amount, 0);
+      if (remaining <= 0) continue;
+      const card = state.cards.find((c) => c.id === inv.card_id);
+      remindersPayload.push({
+        user_id: userProfile.id,
+        source_key: `inv-${inv.id}`,
+        kind: 'invoice',
+        title: card ? `Fatura ${card.name}` : `Fatura ${inv.reference_month}`,
+        amount: remaining,
+        due_date: inv.due_date.slice(0, 10),
+        is_paid: false,
+        url: '/cartoes',
+        updated_at: nowIso,
+      });
+    }
+
+    const hash = JSON.stringify(
+      remindersPayload.map((r) => [r.source_key, r.amount, r.due_date, r.title])
+    );
+    if (hash === lastDueSyncHashRef.current) return;
+    lastDueSyncHashRef.current = hash;
+
+    (async () => {
+      try {
+        const supabase = createBrowserClient();
+        if (remindersPayload.length > 0) {
+          await supabase
+            .from('due_reminders')
+            .upsert(remindersPayload, { onConflict: 'user_id,source_key' });
+          await fetch('/api/notifications/check-due', { method: 'POST' }).catch(() => {});
+        }
+      } catch {
+        // Non-blocking
+      }
+    })();
+  }, [isHydrated, userProfile?.id, state.transactions, state.invoices, state.cards]);
+
   const syncPluggyItem = React.useCallback(
     async (itemId: string, fallbackConnectorName?: string) => {
       setIsSyncing(true);

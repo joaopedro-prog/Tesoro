@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { NotificationSettingsCard } from '@/components/settings/NotificationSettingsCard';
 import { useFinance } from '@/lib/store/FinanceContext';
 import { formatCurrency } from '@/lib/utils';
 
@@ -146,6 +147,9 @@ export default function ConfiguracoesPage() {
               </div>
             </form>
           </Card>
+
+          {/* Notifications Management */}
+          <NotificationSettingsCard />
 
           {/* Categories Management List */}
           <Card>

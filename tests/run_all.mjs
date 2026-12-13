@@ -14,6 +14,7 @@ const testFiles = [
   resolve('tests/unit/deduplication.test.ts'),
   resolve('tests/unit/pluggy_integration.test.ts'),
   resolve('tests/unit/api_routes_integration.test.ts'),
+  resolve('tests/unit/notifications_due.test.ts'),
   resolve('tests/e2e/monthly_lifecycle.test.ts'),
 ];
 
