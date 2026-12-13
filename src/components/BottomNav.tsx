@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard,
   Wallet,
@@ -13,8 +13,13 @@ import {
   ArrowDownLeft,
   ArrowLeftRight,
   ShoppingBag,
+  Building2,
+  PieChart,
+  Settings,
+  LogOut,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { createBrowserClient } from '@/lib/supabase/client';
 
 export interface BottomNavProps {
   onOpenNewTransaction?: (type?: 'income' | 'expense' | 'transfer') => void;
@@ -22,7 +27,20 @@ export interface BottomNavProps {
 
 export function BottomNav({ onOpenNewTransaction }: BottomNavProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const [showActionSheet, setShowActionSheet] = React.useState(false);
+  const [showMoreMenu, setShowMoreMenu] = React.useState(false);
+
+  const handleLogout = async () => {
+    setShowMoreMenu(false);
+    try {
+      const supabase = createBrowserClient();
+      await supabase.auth.signOut();
+    } finally {
+      router.refresh();
+      router.push('/login');
+    }
+  };
 
   return (
     <>
@@ -107,6 +125,66 @@ export function BottomNav({ onOpenNewTransaction }: BottomNavProps) {
         </div>
       )}
 
+      {/* Mobile "Mais" Navigation Drawer */}
+      {showMoreMenu && (
+        <div className="fixed inset-0 z-50 md:hidden flex flex-col justify-end">
+          <div
+            className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
+            onClick={() => setShowMoreMenu(false)}
+          />
+          <div className="relative w-full rounded-t-3xl border-t border-border/80 bg-card p-6 text-card-foreground shadow-2xl z-10 space-y-3">
+            <div className="w-12 h-1.5 bg-muted-foreground/30 rounded-full mx-auto mb-3" />
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground text-center mb-2">
+              Navegação
+            </h4>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <Link
+                href="/transacoes"
+                onClick={() => setShowMoreMenu(false)}
+                className="flex items-center gap-2.5 p-3 rounded-2xl bg-secondary/70 border border-border/60 text-xs font-semibold text-foreground"
+              >
+                <ArrowLeftRight className="w-4 h-4 text-blue-400 shrink-0" />
+                <span>Transações</span>
+              </Link>
+              <Link
+                href="/integracoes"
+                onClick={() => setShowMoreMenu(false)}
+                className="flex items-center gap-2.5 p-3 rounded-2xl bg-secondary/70 border border-border/60 text-xs font-semibold text-foreground"
+              >
+                <Building2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>Open Finance</span>
+              </Link>
+              <Link
+                href="/relatorios"
+                onClick={() => setShowMoreMenu(false)}
+                className="flex items-center gap-2.5 p-3 rounded-2xl bg-secondary/70 border border-border/60 text-xs font-semibold text-foreground"
+              >
+                <PieChart className="w-4 h-4 text-indigo-400 shrink-0" />
+                <span>Relatórios</span>
+              </Link>
+              <Link
+                href="/configuracoes"
+                onClick={() => setShowMoreMenu(false)}
+                className="flex items-center gap-2.5 p-3 rounded-2xl bg-secondary/70 border border-border/60 text-xs font-semibold text-foreground"
+              >
+                <Settings className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>Configurações</span>
+              </Link>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full flex items-center justify-center gap-2 p-3 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-xs font-semibold text-rose-400 mt-2"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Sair da Conta</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Fixed Bottom Navigation Bar */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 h-16 bg-card/90 backdrop-blur-lg border-t border-border/80 px-4 flex items-center justify-around z-30 select-none pb-safe">
         {/* Início */}
@@ -114,30 +192,30 @@ export function BottomNav({ onOpenNewTransaction }: BottomNavProps) {
           href="/"
           className={cn(
             'flex flex-col items-center gap-1 text-[10px] font-medium transition-colors',
-            pathname === '/' ? 'text-primary font-bold' : 'text-muted-foreground'
+            pathname === '/' ? 'text-foreground font-bold' : 'text-muted-foreground'
           )}
         >
           <LayoutDashboard className="w-5 h-5" />
           <span>Início</span>
         </Link>
 
-        {/* Contas */}
+        {/* Transações */}
         <Link
-          href="/contas"
+          href="/transacoes"
           className={cn(
             'flex flex-col items-center gap-1 text-[10px] font-medium transition-colors',
-            pathname.startsWith('/contas') ? 'text-primary font-bold' : 'text-muted-foreground'
+            pathname.startsWith('/transacoes') ? 'text-foreground font-bold' : 'text-muted-foreground'
           )}
         >
-          <Wallet className="w-5 h-5" />
-          <span>Contas</span>
+          <ArrowLeftRight className="w-5 h-5" />
+          <span>Transações</span>
         </Link>
 
         {/* Central Floating Button (+) */}
         <div className="relative -top-4">
           <button
             onClick={() => setShowActionSheet(true)}
-            className="w-12 h-12 rounded-2xl bg-emerald-500 text-white flex items-center justify-center shadow-lg shadow-emerald-500/40 active:scale-95 transition-all"
+            className="w-12 h-12 rounded-2xl bg-foreground text-background flex items-center justify-center shadow-lg active:scale-95 transition-all"
             aria-label="Nova Operação"
           >
             <Plus className="w-6 h-6 stroke-[2.5]" />
@@ -149,24 +227,30 @@ export function BottomNav({ onOpenNewTransaction }: BottomNavProps) {
           href="/cartoes"
           className={cn(
             'flex flex-col items-center gap-1 text-[10px] font-medium transition-colors',
-            pathname.startsWith('/cartoes') ? 'text-primary font-bold' : 'text-muted-foreground'
+            pathname.startsWith('/cartoes') ? 'text-foreground font-bold' : 'text-muted-foreground'
           )}
         >
           <CreditCard className="w-5 h-5" />
           <span>Cartões</span>
         </Link>
 
-        {/* Mais / Transações */}
-        <Link
-          href="/transacoes"
+        {/* Mais Menu */}
+        <button
+          type="button"
+          onClick={() => setShowMoreMenu(true)}
           className={cn(
             'flex flex-col items-center gap-1 text-[10px] font-medium transition-colors',
-            pathname.startsWith('/transacoes') ? 'text-primary font-bold' : 'text-muted-foreground'
+            pathname.startsWith('/contas') ||
+              pathname.startsWith('/integracoes') ||
+              pathname.startsWith('/relatorios') ||
+              pathname.startsWith('/configuracoes')
+              ? 'text-foreground font-bold'
+              : 'text-muted-foreground'
           )}
         >
           <Menu className="w-5 h-5" />
           <span>Mais</span>
-        </Link>
+        </button>
       </nav>
     </>
   );

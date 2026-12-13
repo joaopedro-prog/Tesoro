@@ -63,13 +63,20 @@ export function AccelerationGauge({
         className
       )}
     >
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-xs font-medium text-muted-foreground truncate">{label}</span>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
+        <div className="flex items-center justify-between gap-2 shrink-0">
+          <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">
+            {label}
+          </span>
+          <span className="sm:hidden text-sm font-bold tabular-nums text-foreground">
+            {displayValue ?? `${Math.round(clamped)}`}
+          </span>
+        </div>
 
-        <div className="flex items-center gap-3 flex-1 justify-end">
+        <div className="flex items-center gap-3 flex-1 justify-between sm:justify-end">
           {/* Segmented Acceleration Bars */}
           <div
-            className="flex items-center gap-[3px] flex-1 max-w-[220px] justify-end"
+            className="flex items-center gap-[3px] flex-1 sm:max-w-[200px] justify-between sm:justify-end"
             role="meter"
             aria-label={label}
             aria-valuenow={Math.round(clamped)}
@@ -83,8 +90,8 @@ export function AccelerationGauge({
                 <span
                   key={i}
                   className={cn(
-                    'rounded-full transition-all duration-300',
-                    compact ? 'h-3.5 w-[2.5px]' : 'h-4 w-[3px]',
+                    'rounded-full transition-all duration-300 flex-1 sm:flex-initial',
+                    compact ? 'h-3.5 sm:w-[2.5px]' : 'h-4 sm:w-[3px]',
                     getSegmentColor(i, isActive),
                     isLeading && 'scale-y-110 brightness-125'
                   )}
@@ -93,7 +100,7 @@ export function AccelerationGauge({
             })}
           </div>
 
-          <span className="text-sm font-bold tabular-nums text-foreground min-w-[34px] text-right">
+          <span className="hidden sm:inline text-sm font-bold tabular-nums text-foreground min-w-[34px] text-right">
             {displayValue ?? `${Math.round(clamped)}`}
           </span>
         </div>

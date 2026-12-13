@@ -153,7 +153,7 @@ export function HeroBarChart({ data }: HeroBarChartProps) {
                     />
 
                     {isSelected && pt.value !== 0 && (
-                      <span className="text-[9px] sm:text-[10px] font-bold text-white/95 tabular-nums px-1 truncate max-w-full">
+                      <span className="hidden sm:inline text-[10px] font-bold text-white/95 tabular-nums px-1 truncate max-w-full">
                         {Math.abs(pt.value) >= 1000
                           ? `${(pt.value / 1000).toFixed(1)}k`
                           : Math.round(pt.value)}

@@ -61,6 +61,7 @@ export function Header({
   };
 
   const monthLabel = `${MONTH_NAMES[currentMonthIndex]} de ${currentYear}`;
+  const shortMonthLabel = `${MONTH_NAMES[currentMonthIndex].slice(0, 3)}/${String(currentYear).slice(2)}`;
 
   const handlePrevMonth = () => {
     let newMonth = currentMonthIndex - 1;
@@ -85,17 +86,17 @@ export function Header({
   };
 
   return (
-    <header className="h-16 border-b border-border/50 bg-background/80 backdrop-blur-xl px-4 lg:px-6 flex items-center justify-between gap-4 sticky top-0 z-20">
+    <header className="h-16 border-b border-border/50 bg-background/80 backdrop-blur-xl px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-20">
       {/* Mobile Brand */}
-      <div className="flex items-center gap-2 md:hidden">
+      <div className="flex items-center gap-2 md:hidden shrink-0">
         <div className="w-8 h-8 rounded-xl bg-foreground text-background flex items-center justify-center font-bold shadow-sm">
           <Zap className="w-4 h-4 fill-current" />
         </div>
-        <span className="font-bold text-sm tracking-tight">Tesoro</span>
+        <span className="font-bold text-sm tracking-tight hidden sm:inline">Tesoro</span>
       </div>
 
       {/* Month & Period Selector */}
-      <div className="flex items-center gap-1.5 bg-card border border-border/70 rounded-full px-2 py-1 shadow-sm">
+      <div className="flex items-center gap-1 bg-card border border-border/70 rounded-full px-1.5 sm:px-2 py-1 shadow-sm shrink-0">
         <button
           onClick={handlePrevMonth}
           className="p-1 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
@@ -105,9 +106,10 @@ export function Header({
         </button>
         <span
           suppressHydrationWarning
-          className="text-xs sm:text-sm font-semibold px-2 min-w-[130px] sm:min-w-[150px] text-center select-none text-foreground"
+          className="text-xs sm:text-sm font-semibold px-1.5 sm:px-2 min-w-[72px] sm:min-w-[140px] text-center select-none text-foreground"
         >
-          {monthLabel}
+          <span className="sm:hidden">{shortMonthLabel}</span>
+          <span className="hidden sm:inline">{monthLabel}</span>
         </span>
         <button
           onClick={handleNextMonth}
@@ -118,8 +120,8 @@ export function Header({
         </button>
       </div>
 
-      {/* Right Actions: Command Search, Quick Action, ThemeToggle, User */}
-      <div className="flex items-center gap-2 sm:gap-3">
+      {/* Right Actions: Command Search, Quick Action, Bell, ThemeToggle, User */}
+      <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
         {/* Command Palette Trigger */}
         <button
           onClick={onOpenCommandPalette}
@@ -135,20 +137,20 @@ export function Header({
           </kbd>
         </button>
 
-        {/* Quick Action Button */}
+        {/* Quick Action Button (hidden on mobile because BottomNav has the central + FAB) */}
         <Button
           onClick={onOpenNewTransaction}
           size="sm"
-          className="rounded-full bg-foreground text-background hover:bg-foreground/90 font-semibold shadow-sm"
+          className="hidden md:inline-flex rounded-full bg-foreground text-background hover:bg-foreground/90 font-semibold shadow-sm"
         >
           <Plus className="w-4 h-4" />
-          <span className="hidden sm:inline">Nova Movimentação</span>
+          <span>Nova Movimentação</span>
         </Button>
 
         {/* Notifications Shortcut */}
         <Link
           href="/configuracoes#notificacoes"
-          className="w-9 h-9 rounded-full border border-border/70 bg-card hover:bg-secondary/70 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+          className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-border/70 bg-card hover:bg-secondary/70 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
           title="Notificações Push"
         >
           <Bell className="w-4 h-4" />
@@ -158,8 +160,8 @@ export function Header({
         <ThemeToggle />
 
         {/* User Profile Pill */}
-        <div className="flex items-center gap-2 pl-2 border-l border-border/50">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-500/20 to-teal-500/30 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 font-bold text-xs">
+        <div className="flex items-center gap-1.5 sm:gap-2 pl-1.5 sm:pl-2 border-l border-border/50">
+          <div className="hidden sm:flex w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-500/20 to-teal-500/30 border border-emerald-500/30 items-center justify-center text-emerald-600 dark:text-emerald-400 font-bold text-xs">
             <User className="w-4 h-4" />
           </div>
           <div className="hidden xl:flex flex-col text-left leading-none">
@@ -172,7 +174,7 @@ export function Header({
           </div>
           <button
             onClick={handleLogout}
-            className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground hover:text-rose-500 transition-colors"
+            className="w-8 h-8 rounded-full hover:bg-secondary flex items-center justify-center text-muted-foreground hover:text-rose-500 transition-colors"
             title="Sair"
           >
             <LogOut className="w-4 h-4" />

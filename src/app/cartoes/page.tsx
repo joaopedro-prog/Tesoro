@@ -257,12 +257,12 @@ export default function CartoesPage() {
         </div>
 
         {cards.length > 1 && (
-          <div className="inline-flex items-center p-1 rounded-full bg-card border border-border/70 self-start">
+          <div className="inline-flex items-center p-1 rounded-full bg-card border border-border/70 self-start max-w-full overflow-x-auto">
             <button
               type="button"
               onClick={() => setSelectedCardId('all')}
               className={cn(
-                'px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all',
+                'px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0',
                 selectedCardId === 'all'
                   ? 'bg-foreground text-background shadow-sm'
                   : 'text-muted-foreground hover:text-foreground'
@@ -276,7 +276,7 @@ export default function CartoesPage() {
                 type="button"
                 onClick={() => setSelectedCardId(c.id)}
                 className={cn(
-                  'px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all truncate max-w-[140px]',
+                  'px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0',
                   selectedCardId === c.id
                     ? 'bg-foreground text-background shadow-sm'
                     : 'text-muted-foreground hover:text-foreground'
@@ -607,15 +607,17 @@ export default function CartoesPage() {
                         Parcela {item.current}/{item.total}
                       </Badge>
                     </div>
-                    <div className="text-[11px] text-muted-foreground mt-1 flex items-center gap-1.5 flex-wrap">
-                      <span>{getCardName(item.tx.credit_card_id)}</span>
-                      <span>•</span>
-                      <span>{getCategoryName(item.tx.category_id)}</span>
-                      <span>•</span>
+                    <div className="text-[11px] text-muted-foreground mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <span className="text-foreground/80 font-medium truncate max-w-[180px]">
+                        {getCardName(item.tx.credit_card_id)}
+                      </span>
+                      <Badge variant="outline" className="text-[10px]">
+                        {getCategoryName(item.tx.category_id)}
+                      </Badge>
                       <span className="text-indigo-400 font-medium">
                         {item.remainingMonths === 0
                           ? 'Última parcela este mês!'
-                          : `Faltam ${item.remainingMonths} ${item.remainingMonths === 1 ? 'mês' : 'meses'} • termina em ${item.endMonthLabel}`}
+                          : `Faltam ${item.remainingMonths} ${item.remainingMonths === 1 ? 'mês' : 'meses'} (até ${item.endMonthLabel})`}
                       </span>
                     </div>
                   </div>
@@ -755,8 +757,98 @@ export default function CartoesPage() {
                     </div>
                   </div>
 
-                  {/* Card Transactions Table */}
-                  <div className="overflow-x-auto">
+                  {/* Mobile Card List (< md) */}
+                  <div className="md:hidden divide-y divide-border/40">
+                    {group.txs.length === 0 ? (
+                      <div className="py-8 px-4 text-center text-xs text-muted-foreground">
+                        Nenhum lançamento neste cartão em {selectedMonth}.
+                      </div>
+                    ) : (
+                      group.txs.map((tx) => {
+                        const considered = tx.is_considered !== false;
+                        const inst = extractInstallmentInfo(tx);
+                        const remaining = inst ? Math.max(inst.total - inst.current, 0) : 0;
+                        const endLabel = inst
+                          ? addMonthsToYM(selectedMonth, remaining).label
+                          : null;
+
+                        return (
+                          <div
+                            key={`mob-card-${tx.id}`}
+                            onClick={() => setInspectedTx(tx)}
+                            className={cn(
+                              'p-4 flex items-start justify-between gap-3 active:bg-accent/40 transition-colors cursor-pointer',
+                              !considered && 'opacity-55'
+                            )}
+                          >
+                            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleTransactionConsidered(tx.id);
+                                }}
+                                className="mt-0.5 text-muted-foreground hover:text-emerald-400 shrink-0"
+                                title={considered ? 'Desconsiderar' : 'Considerar'}
+                              >
+                                {considered ? (
+                                  <CheckSquare className="w-4 h-4 text-emerald-400" />
+                                ) : (
+                                  <Square className="w-4 h-4" />
+                                )}
+                              </button>
+
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div
+                                  className={cn(
+                                    'text-sm font-medium truncate',
+                                    considered
+                                      ? 'text-foreground'
+                                      : 'line-through text-muted-foreground'
+                                  )}
+                                >
+                                  {tx.custom_description || tx.description}
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                                  <span>{formatDate(tx.competence_date)}</span>
+                                  {inst ? (
+                                    <Badge variant="info" className="text-[10px]">
+                                      {inst.current}/{inst.total} •{' '}
+                                      {remaining === 0 ? 'Última' : `até ${endLabel}`}
+                                    </Badge>
+                                  ) : (
+                                    <Badge variant="outline" className="text-[10px]">
+                                      À vista
+                                    </Badge>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="text-right shrink-0 space-y-1">
+                              <div
+                                className={cn(
+                                  'text-sm font-bold tabular-nums',
+                                  considered
+                                    ? 'text-foreground'
+                                    : 'line-through text-muted-foreground'
+                                )}
+                              >
+                                {formatCurrency(tx.amount)}
+                              </div>
+                              <div className="text-[10px] text-muted-foreground">
+                                {getCategoryName(tx.category_id)}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  {/* Desktop Card Transactions Table (md+) */}
+                  <div className="hidden md:block overflow-x-auto">
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="border-b border-border/40 bg-secondary/20 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">

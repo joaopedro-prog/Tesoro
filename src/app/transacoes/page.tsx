@@ -246,7 +246,7 @@ export default function TransacoesPage() {
           <div className="relative flex-1 max-w-md">
             <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-3" />
             <Input
-              placeholder="Buscar por descrição, banco, cartão, observação..."
+              placeholder="Buscar descrição, banco, cartão..."
               className="pl-9"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -358,9 +358,105 @@ export default function TransacoesPage() {
         </div>
       </Card>
 
-      {/* Main Settled Transactions Table */}
+      {/* Main Settled Transactions: Mobile Card List + Desktop Table */}
       <Card className="p-0 overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Mobile Card View (< md) */}
+        <div className="md:hidden divide-y divide-border/40">
+          {settledTransactions.length === 0 ? (
+            <div className="py-12 px-4 text-center text-muted-foreground text-xs">
+              Nenhuma movimentação efetivada encontrada para os filtros e datas selecionados.
+            </div>
+          ) : (
+            settledTransactions.slice(0, 200).map((t) => {
+              const isPositive = t.type === 'income' || t.type === 'transfer_in';
+              const isTransfer = t.type.includes('transfer');
+              const isPix =
+                t.operation_type === 'PIX' || t.description.toLowerCase().includes('pix');
+              const considered = t.is_considered !== false;
+              const origin = getOriginInfo(t.account_id, t.credit_card_id);
+
+              return (
+                <div
+                  key={`mob-${t.id}`}
+                  onClick={() => setInspectedTx(t)}
+                  className={cn(
+                    'p-4 flex items-start justify-between gap-3 active:bg-accent/40 transition-colors cursor-pointer',
+                    !considered && 'opacity-55'
+                  )}
+                >
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleTransactionConsidered(t.id);
+                      }}
+                      className="mt-0.5 text-muted-foreground hover:text-emerald-400 shrink-0"
+                      title={considered ? 'Desconsiderar' : 'Considerar'}
+                    >
+                      {considered ? (
+                        <CheckSquare className="w-4 h-4 text-emerald-400" />
+                      ) : (
+                        <Square className="w-4 h-4" />
+                      )}
+                    </button>
+
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div
+                        className={cn(
+                          'text-sm font-medium leading-snug truncate',
+                          considered ? 'text-foreground' : 'text-muted-foreground line-through'
+                        )}
+                      >
+                        {t.custom_description || t.description}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                        <span>{formatDate(t.competence_date)}</span>
+                        <span>•</span>
+                        <span className="truncate max-w-[140px] text-foreground/80">
+                          {origin.label}
+                        </span>
+                        {isPix && <Badge variant="info" className="text-[9px] px-1.5 py-0">PIX</Badge>}
+                      </div>
+
+                      {t.notes && (
+                        <div className="text-[11px] text-blue-400 flex items-center gap-1 truncate">
+                          <FileText className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{t.notes}</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="text-right shrink-0 flex flex-col items-end gap-1">
+                    <span
+                      className={cn(
+                        'text-sm font-bold tabular-nums whitespace-nowrap',
+                        !considered
+                          ? 'text-muted-foreground line-through'
+                          : isTransfer
+                            ? 'text-sky-500'
+                            : isPositive
+                              ? 'text-emerald-500'
+                              : 'text-rose-500'
+                      )}
+                    >
+                      {isTransfer ? '' : isPositive ? '+' : '-'}{' '}
+                      {formatCurrency(t.amount)}
+                    </span>
+                    <Badge variant="outline" className="text-[10px]">
+                      {isTransfer ? 'Transf.' : getCategoryName(t.category_id)}
+                    </Badge>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Table View (md+) */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-border/50 bg-secondary/30 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
