@@ -89,9 +89,11 @@ export function Header({
     <header className="h-16 border-b border-border/50 bg-background/80 backdrop-blur-xl px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-20">
       {/* Mobile Brand */}
       <div className="flex items-center gap-2 md:hidden shrink-0">
-        <div className="w-8 h-8 rounded-xl bg-foreground text-background flex items-center justify-center font-bold shadow-sm">
-          <Zap className="w-4 h-4 fill-current" />
-        </div>
+        <img
+          src="/icons/icon-192x192.png"
+          alt="Tesoro"
+          className="w-8 h-8 rounded-xl border border-border/60 shadow-sm object-cover"
+        />
         <span className="font-bold text-sm tracking-tight hidden sm:inline">Tesoro</span>
       </div>
 

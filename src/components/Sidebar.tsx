@@ -61,9 +61,11 @@ export function Sidebar() {
       {/* Brand Header */}
       <div className="h-16 flex items-center px-4 border-b border-border/40 justify-between">
         <Link href="/" className="flex items-center gap-3 overflow-hidden">
-          <div className="w-9 h-9 rounded-xl bg-foreground text-background flex items-center justify-center font-bold shadow-sm shrink-0">
-            <Zap className="w-4 h-4 fill-current" />
-          </div>
+          <img
+            src="/icons/icon-192x192.png"
+            alt="Tesoro"
+            className="w-9 h-9 rounded-xl border border-border/60 shadow-sm shrink-0 object-cover"
+          />
           {!isCollapsed && (
             <div className="flex flex-col leading-tight">
               <span className="font-bold text-base tracking-tight text-foreground">

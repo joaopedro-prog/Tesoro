@@ -3,23 +3,24 @@ import './globals.css';
 import { FinanceProvider } from '@/lib/store/FinanceContext';
 
 export const metadata: Metadata = {
-  title: 'Meu Financeiro — Gestão Financeira Inteligente (PWA)',
+  title: 'Tesoro — Gestão Financeira Inteligente',
   description:
-    'Sistema inteligente de gestão financeira pessoal Desktop-First com controle de contas, cartões, faturas, Open Finance e PWA offline.',
+    'Sistema inteligente de gestão financeira pessoal com controle de contas, cartões, faturas, notificações push e Open Finance.',
   manifest: '/manifest.json',
   icons: {
-    icon: '/icons/icon-192x192.png',
-    apple: '/icons/icon-192x192.png',
+    icon: '/favicon.png',
+    shortcut: '/favicon.png',
+    apple: '/icons/apple-touch-icon.png',
   },
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
-    title: 'Meu Financeiro',
+    title: 'Tesoro',
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: '#10b981',
+  themeColor: '#08080a',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
