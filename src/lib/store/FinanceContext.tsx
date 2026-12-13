@@ -201,6 +201,8 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [isSyncing, setIsSyncing] = React.useState(false);
   const [syncError, setSyncError] = React.useState<string | null>(null);
   const [syncMessage, setSyncMessage] = React.useState<string | null>(null);
+  const isCloudHydratedRef = React.useRef(false);
+  const lastCloudJsonRef = React.useRef<string>('');
 
   // Hydrate from localStorage on mount, then merge pluggy_connections from Supabase if authenticated
   React.useEffect(() => {
@@ -283,6 +285,84 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           );
         }
 
+        // Load cloud-synced finance state from Supabase (single source of truth across PC, Vercel & mobile)
+        const { data: cloudRow } = await supabase
+          .from('user_finance_state')
+          .select('state, updated_at')
+          .eq('user_id', user.id)
+          .maybeSingle();
+
+        const remote = (cloudRow?.state || null) as Partial<PersistedState> | null;
+        const remoteHasData = Boolean(
+          remote &&
+            ((remote.accounts && remote.accounts.length > 0) ||
+              (remote.cards && remote.cards.length > 0) ||
+              (remote.transactions && remote.transactions.length > 0) ||
+              (remote.pluggyItems && remote.pluggyItems.length > 0) ||
+              (remote.goalTarget && remote.goalTarget > 0))
+        );
+
+        let hydratedAccountsCount = localAccountsCount;
+
+        if (remoteHasData && remote) {
+          const normalizedRemote: PersistedState = {
+            accounts: remote.accounts || [],
+            cards: remote.cards || [],
+            invoices: remote.invoices || [],
+            transactions: remote.transactions || [],
+            pluggyItems: remote.pluggyItems || [],
+            goalTarget: remote.goalTarget || 0,
+            goalName: remote.goalName || 'Objetivo Principal',
+          };
+          hydratedAccountsCount = normalizedRemote.accounts.length;
+          lastCloudJsonRef.current = JSON.stringify(normalizedRemote);
+          setState(normalizedRemote);
+        } else {
+          // If cloud is empty but this browser has local data, migrate it to Supabase automatically
+          const rawLocal = localStorage.getItem(STORAGE_STATE_KEY);
+          if (rawLocal) {
+            const parsedLocal = JSON.parse(rawLocal) as Partial<PersistedState>;
+            const localHasData =
+              (parsedLocal.accounts?.length || 0) > 0 ||
+              (parsedLocal.cards?.length || 0) > 0 ||
+              (parsedLocal.transactions?.length || 0) > 0 ||
+              (parsedLocal.pluggyItems?.length || 0) > 0;
+            if (localHasData) {
+              const normalizedLocal: PersistedState = {
+                accounts: parsedLocal.accounts || [],
+                cards: parsedLocal.cards || [],
+                invoices: parsedLocal.invoices || [],
+                transactions: parsedLocal.transactions || [],
+                pluggyItems: parsedLocal.pluggyItems || [],
+                goalTarget: parsedLocal.goalTarget || 0,
+                goalName: parsedLocal.goalName || 'Objetivo Principal',
+              };
+              lastCloudJsonRef.current = JSON.stringify(normalizedLocal);
+              await supabase.from('user_finance_state').upsert(
+                {
+                  user_id: user.id,
+                  state: normalizedLocal,
+                  updated_at: new Date().toISOString(),
+                },
+                { onConflict: 'user_id' }
+              );
+              if (normalizedLocal.pluggyItems.length > 0) {
+                await supabase.from('pluggy_connections').upsert(
+                  normalizedLocal.pluggyItems.map((item) => ({
+                    user_id: user.id,
+                    item_id: item.itemId,
+                    connector_id: 0,
+                    connector_name: item.connectorName || 'Banco Conectado',
+                    status: 'ACTIVE',
+                    last_synced_at: item.lastSyncAt || new Date().toISOString(),
+                  })),
+                  { onConflict: 'user_id,item_id' }
+                );
+              }
+            }
+          }
+        }
+
         const { data: remoteConns } = await supabase
           .from('pluggy_connections')
           .select('item_id, connector_name, last_synced_at')
@@ -293,7 +373,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
             itemId: c.item_id,
             connectorName: c.connector_name || 'Banco Conectado',
             lastSyncAt: c.last_synced_at || new Date().toISOString(),
-            accountsCount: localAccountsCount,
+            accountsCount: hydratedAccountsCount,
             isMock: false,
           }));
 
@@ -306,22 +386,45 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
             return { ...prev, pluggyItems: Array.from(byId.values()) };
           });
         }
+
+        isCloudHydratedRef.current = true;
       } catch {
-        // Ignore when offline or unauthenticated
+        isCloudHydratedRef.current = true;
       }
     })();
   }, []);
 
-  // Persist to localStorage whenever state changes (after hydration)
+  // Persist to localStorage AND Supabase cloud state whenever state changes (after cloud hydration)
   React.useEffect(() => {
     if (!isHydrated) return;
+    const serialized = JSON.stringify(state);
     try {
-      localStorage.setItem(STORAGE_STATE_KEY, JSON.stringify(state));
+      localStorage.setItem(STORAGE_STATE_KEY, serialized);
       localStorage.setItem(LEGACY_PLUGGY_ITEMS_KEY, JSON.stringify(state.pluggyItems));
     } catch {
       // Ignore quota errors
     }
-  }, [state, isHydrated]);
+
+    if (!isCloudHydratedRef.current || !userProfile?.id) return;
+    if (serialized === lastCloudJsonRef.current) return;
+    lastCloudJsonRef.current = serialized;
+
+    (async () => {
+      try {
+        const supabase = createBrowserClient();
+        await supabase.from('user_finance_state').upsert(
+          {
+            user_id: userProfile.id,
+            state,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'user_id' }
+        );
+      } catch {
+        // Ignore offline errors
+      }
+    })();
+  }, [state, isHydrated, userProfile?.id]);
 
   // Sync due bills & open credit card invoices to Supabase `due_reminders` for push alerts
   const lastDueSyncHashRef = React.useRef<string>('');
