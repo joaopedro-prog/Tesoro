@@ -20,11 +20,15 @@ import type { CategoryBreakdown } from '@/types';
 
 export interface CategoryDonutChartProps {
   data: CategoryBreakdown[];
+  periodLabel?: string;
+  transactionsOverride?: PersistedTransaction[];
   onInspectTransaction?: (tx: PersistedTransaction) => void;
 }
 
 export function CategoryDonutChart({
   data,
+  periodLabel,
+  transactionsOverride,
   onInspectTransaction,
 }: CategoryDonutChartProps) {
   const { transactions, selectedMonth } = useFinance();
@@ -40,18 +44,19 @@ export function CategoryDonutChart({
   }, [data]);
 
   const txsByCategory = React.useMemo(() => {
+    const source = transactionsOverride ?? transactions;
     const map = new Map<string, PersistedTransaction[]>();
-    for (const t of transactions) {
+    for (const t of source) {
       if (t.status === 'cancelled' || t.is_considered === false) continue;
       if (t.type !== 'expense' && t.type !== 'credit_card_expense') continue;
-      if (!t.competence_date.startsWith(selectedMonth)) continue;
+      if (!transactionsOverride && !t.competence_date.startsWith(selectedMonth)) continue;
       const cid = t.category_id || 'cat-outros';
       const list = map.get(cid) || [];
       list.push(t);
       map.set(cid, list);
     }
     return map;
-  }, [transactions, selectedMonth]);
+  }, [transactionsOverride, transactions, selectedMonth]);
 
   const toggleExpand = (categoryId: string) => {
     setExpandedCategoryId((prev) => (prev === categoryId ? null : categoryId));
@@ -70,13 +75,13 @@ export function CategoryDonutChart({
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-[15px] font-semibold text-foreground">Despesas por Categoria</h3>
         <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-secondary/80 text-muted-foreground border border-border/60">
-          {selectedMonth}
+          {periodLabel || selectedMonth}
         </span>
       </div>
 
       {data.length === 0 ? (
         <div className="flex-1 flex items-center justify-center py-10 text-xs text-muted-foreground">
-          Sem despesas em {selectedMonth}
+          Sem despesas em {periodLabel || selectedMonth}
         </div>
       ) : (
         <div className="flex-1 flex flex-col gap-4">
