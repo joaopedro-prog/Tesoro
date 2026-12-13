@@ -6,6 +6,11 @@ import {
   DEFAULT_JOAO_PEDRO_PLANNING_ITEMS,
   type PlanningItem,
 } from '@/lib/finance/planning';
+import {
+  getEffectiveAccountBalance,
+  reconcileAdjustmentsOnSync,
+  type PendingBalanceAdjustment,
+} from '@/lib/finance/adjustments';
 import type {
   Account,
   AccountType,
@@ -53,6 +58,7 @@ interface PersistedState {
   planningOperationalFloor?: number;
   planningIncludeVA?: boolean;
   customCardSettings?: Record<string, { name?: string; color?: string }>;
+  balanceAdjustments?: PendingBalanceAdjustment[];
 }
 
 const STORAGE_STATE_KEY = 'meu_financeiro_real_state_v1';
@@ -84,6 +90,7 @@ const EMPTY_STATE: PersistedState = {
   planningItems: DEFAULT_JOAO_PEDRO_PLANNING_ITEMS,
   planningInitialBalance: 1620, // SESI recebido no último dia do mês anterior
   planningOperationalFloor: 1000,
+  balanceAdjustments: [],
 };
 
 function getCurrentMonthISO(): string {
@@ -162,6 +169,8 @@ export interface FinanceContextValue {
   planningItems: PlanningItem[];
   planningInitialBalance: number;
   planningOperationalFloor: number;
+  balanceAdjustments: PendingBalanceAdjustment[];
+  getEffectiveBalance: (accountId: string) => number;
   goalTarget: number;
   goalName: string;
   selectedMonth: string;
@@ -207,6 +216,14 @@ export interface FinanceContextValue {
     payment_date?: string;
   }) => void;
   markBillPaid: (transactionId: string) => void;
+  addBalanceAdjustment: (data: {
+    account_id: string;
+    type: 'outflow' | 'inflow';
+    amount: number;
+    description: string;
+  }) => void;
+  removeBalanceAdjustment: (id: string) => void;
+  reconcileBalanceAdjustment: (id: string) => void;
   clearAllData: () => void;
 }
 
@@ -675,6 +692,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
             prev.transactions.map((t) => t.external_id).filter(Boolean) as string[]
           );
           const mergedTransactions = [...prev.transactions];
+          const newlyAddedTxs: PersistedTransaction[] = [];
 
           for (const rawTx of pluggyTxs) {
             if (rawTx.external_id && seenExternal.has(rawTx.external_id)) {
@@ -730,6 +748,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
             };
 
             mergedTransactions.push(txObj);
+            newlyAddedTxs.push(txObj);
             if (rawTx.external_id) seenExternal.add(rawTx.external_id);
 
             const originName = isCard
@@ -772,6 +791,13 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
                 },
               ];
 
+          const { adjustments: nextAdjustments } = reconcileAdjustmentsOnSync({
+            adjustments: prev.balanceAdjustments ?? [],
+            updatedAccounts: nextAccounts,
+            newlyAddedTxs,
+            nowIso,
+          });
+
           return {
             ...prev,
             accounts: nextAccounts,
@@ -779,6 +805,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
             invoices: nextInvoices,
             transactions: mergedTransactions,
             pluggyItems: nextItems,
+            balanceAdjustments: nextAdjustments,
           };
         });
 
@@ -1208,28 +1235,99 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     localStorage.removeItem(LEGACY_PLUGGY_ITEMS_KEY);
   }, []);
 
+  const addBalanceAdjustment = React.useCallback(
+    (data: {
+      account_id: string;
+      type: 'outflow' | 'inflow';
+      amount: number;
+      description: string;
+    }) => {
+      const amount = Math.round(Math.abs(Number(data.amount) || 0) * 100) / 100;
+      if (amount <= 0) return;
+
+      setState((prev) => {
+        const acc = prev.accounts.find((a) => a.id === data.account_id);
+        if (!acc) return prev;
+
+        const newAdj: PendingBalanceAdjustment = {
+          id: `adj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          account_id: acc.id,
+          account_name: acc.name,
+          type: data.type,
+          amount,
+          description: data.description.trim() || (data.type === 'outflow' ? 'Saída já realizada' : 'Entrada já recebida'),
+          base_pluggy_balance: Number(acc.current_balance || 0),
+          created_at: new Date().toISOString(),
+          status: 'active',
+        };
+
+        return {
+          ...prev,
+          balanceAdjustments: [newAdj, ...(prev.balanceAdjustments ?? [])],
+        };
+      });
+    },
+    []
+  );
+
+  const removeBalanceAdjustment = React.useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      balanceAdjustments: (prev.balanceAdjustments ?? []).filter((a) => a.id !== id),
+    }));
+  }, []);
+
+  const reconcileBalanceAdjustment = React.useCallback((id: string) => {
+    const nowIso = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      balanceAdjustments: (prev.balanceAdjustments ?? []).map((a) =>
+        a.id === id
+          ? {
+              ...a,
+              status: 'reconciled' as const,
+              reconciled_at: nowIso,
+              reconciled_reason: 'Conciliado manualmente',
+            }
+          : a
+      ),
+    }));
+  }, []);
+
+  const getEffectiveBalance = React.useCallback(
+    (accountId: string) => {
+      const acc = state.accounts.find((a) => a.id === accountId);
+      if (!acc) return 0;
+      return getEffectiveAccountBalance(acc, state.balanceAdjustments ?? []);
+    },
+    [state.accounts, state.balanceAdjustments]
+  );
+
   // Derived Real Analytics
   const derived = React.useMemo(() => {
+    const adjustments = state.balanceAdjustments ?? [];
     const activeAccounts = state.accounts.filter((a) => a.is_active);
+    const effectiveBalanceOf = (a: Account) => getEffectiveAccountBalance(a, adjustments);
+
     const totalAvailableBalance = activeAccounts
       .filter((a) => a.type === 'checking' || a.type === 'cash')
-      .reduce((sum, a) => sum + a.current_balance, 0);
+      .reduce((sum, a) => sum + effectiveBalanceOf(a), 0);
 
     const totalInvestments = activeAccounts
       .filter((a) => a.type === 'savings' || a.type === 'investment')
-      .reduce((sum, a) => sum + a.current_balance, 0);
+      .reduce((sum, a) => sum + effectiveBalanceOf(a), 0);
 
     const openInvoicesTotal = state.invoices
       .filter((inv) => inv.status !== 'paid')
       .reduce((sum, inv) => sum + Math.max(inv.total_amount - inv.paid_amount, 0), 0);
 
     const totalAssets = activeAccounts
-      .filter((a) => a.include_in_net_worth && a.current_balance > 0)
-      .reduce((sum, a) => sum + a.current_balance, 0);
+      .filter((a) => a.include_in_net_worth && effectiveBalanceOf(a) > 0)
+      .reduce((sum, a) => sum + effectiveBalanceOf(a), 0);
 
     const overdraftDebt = activeAccounts
-      .filter((a) => a.current_balance < 0)
-      .reduce((sum, a) => sum + Math.abs(a.current_balance), 0);
+      .filter((a) => effectiveBalanceOf(a) < 0)
+      .reduce((sum, a) => sum + Math.abs(effectiveBalanceOf(a)), 0);
 
     const totalDebts = openInvoicesTotal + overdraftDebt;
     const netWorth = totalAssets - totalDebts;
@@ -1383,6 +1481,8 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     planningItems: state.planningItems ?? DEFAULT_JOAO_PEDRO_PLANNING_ITEMS,
     planningInitialBalance: state.planningInitialBalance ?? 1620,
     planningOperationalFloor: state.planningOperationalFloor ?? 1000,
+    balanceAdjustments: state.balanceAdjustments ?? [],
+    getEffectiveBalance,
     goalTarget: state.goalTarget,
     goalName: state.goalName,
     selectedMonth,
@@ -1407,6 +1507,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     addTransaction,
     payInvoice,
     markBillPaid,
+    addBalanceAdjustment,
+    removeBalanceAdjustment,
+    reconcileBalanceAdjustment,
     clearAllData,
   };
 

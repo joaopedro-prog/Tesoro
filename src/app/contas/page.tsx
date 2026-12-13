@@ -17,25 +17,34 @@ import { Badge } from '@/components/ui/Badge';
 import { NewAccountModal } from '@/components/modals/NewAccountModal';
 import { NewTransactionModal } from '@/components/modals/NewTransactionModal';
 import { useFinance } from '@/lib/store/FinanceContext';
+import { getAccountAdjustmentDelta } from '@/lib/finance/adjustments';
 import { formatCurrency } from '@/lib/utils';
 import type { AccountType } from '@/types';
 
 export default function ContasPage() {
-  const { accounts, categories, cards, addAccount, addTransaction } = useFinance();
+  const {
+    accounts,
+    categories,
+    cards,
+    balanceAdjustments,
+    getEffectiveBalance,
+    addAccount,
+    addTransaction,
+  } = useFinance();
   const [isNewAccountOpen, setIsNewAccountOpen] = React.useState(false);
   const [isTransferOpen, setIsTransferOpen] = React.useState(false);
 
   const totalBalance = React.useMemo(
-    () => accounts.reduce((sum, acc) => sum + acc.current_balance, 0),
-    [accounts]
+    () => accounts.reduce((sum, acc) => sum + getEffectiveBalance(acc.id), 0),
+    [accounts, getEffectiveBalance]
   );
 
   const liquidBalance = React.useMemo(
     () =>
       accounts
         .filter((acc) => acc.type === 'checking' || acc.type === 'cash')
-        .reduce((sum, acc) => sum + acc.current_balance, 0),
-    [accounts]
+        .reduce((sum, acc) => sum + getEffectiveBalance(acc.id), 0),
+    [accounts, getEffectiveBalance]
   );
 
   const getTypeIcon = (type: AccountType) => {
@@ -161,13 +170,27 @@ export default function ContasPage() {
 
               <div className="mt-6 pt-4 border-t border-border/40 flex items-baseline justify-between">
                 <span className="text-xs text-muted-foreground">Saldo Atual</span>
-                <span
-                  className={`text-xl font-bold ${
-                    acc.current_balance >= 0 ? 'text-foreground' : 'text-rose-500'
-                  }`}
-                >
-                  {formatCurrency(acc.current_balance)}
-                </span>
+                {(() => {
+                  const eff = getEffectiveBalance(acc.id);
+                  const delta = getAccountAdjustmentDelta(balanceAdjustments, acc.id);
+                  return (
+                    <div className="text-right">
+                      <span
+                        className={`text-xl font-bold ${
+                          eff >= 0 ? 'text-foreground' : 'text-rose-500'
+                        }`}
+                      >
+                        {formatCurrency(eff)}
+                      </span>
+                      {delta !== 0 && (
+                        <div className="text-[11px] text-amber-400 tabular-nums">
+                          Banco: {formatCurrency(acc.current_balance)} ({delta > 0 ? '+' : ''}
+                          {formatCurrency(delta)})
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             </Card>
           ))}

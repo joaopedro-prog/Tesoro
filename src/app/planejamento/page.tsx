@@ -14,6 +14,8 @@ import {
   Wallet,
   PiggyBank,
   Target,
+  Clock,
+  Check,
 } from 'lucide-react';
 import {
   AreaChart,
@@ -31,8 +33,8 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
-import { AccelerationGauge } from '@/components/dashboard/AccelerationGauge';
 import { useFinance } from '@/lib/store/FinanceContext';
+import { getAccountAdjustmentDelta } from '@/lib/finance/adjustments';
 import {
   buildDailyProjection,
   computeAvailableToSave,
@@ -46,19 +48,41 @@ export default function PlanejamentoPage() {
   const {
     selectedMonth,
     metrics,
+    accounts,
     planningItems,
     planningInitialBalance,
     planningOperationalFloor,
+    balanceAdjustments,
     setPlanningConfig,
     upsertPlanningItem,
     deletePlanningItem,
     resetPlanningToDefault,
+    addBalanceAdjustment,
+    removeBalanceAdjustment,
+    reconcileBalanceAdjustment,
   } = useFinance();
 
   const [mounted, setMounted] = React.useState(false);
   const [onlyActiveDays, setOnlyActiveDays] = React.useState(true);
   const [compareDay, setCompareDay] = React.useState<number>(() => new Date().getDate());
   const [isAddModalOpen, setIsAddModalOpen] = React.useState(false);
+
+  // Transient balance adjustment form state
+  const liquidAccounts = React.useMemo(
+    () => accounts.filter((a) => a.is_active && (a.type === 'checking' || a.type === 'cash')),
+    [accounts]
+  );
+  const [adjAccountId, setAdjAccountId] = React.useState('');
+  const [adjType, setAdjType] = React.useState<'outflow' | 'inflow'>('outflow');
+  const [adjAmount, setAdjAmount] = React.useState('');
+  const [adjDescription, setAdjDescription] = React.useState('');
+
+  React.useEffect(() => {
+    if (!adjAccountId && liquidAccounts.length > 0) {
+      const inter = liquidAccounts.find((a) => a.name.toLowerCase().includes('inter'));
+      setAdjAccountId((inter ?? liquidAccounts[0]).id);
+    }
+  }, [adjAccountId, liquidAccounts]);
 
   // Add item modal state
   const [newTitle, setNewTitle] = React.useState('');
@@ -100,11 +124,32 @@ export default function PlanejamentoPage() {
     [realBalance, remainingExpensesG, planningOperationalFloor]
   );
 
-  const monthlySurplus = Math.round((projection.totalIncome - projection.totalExpense) * 100) / 100;
-  const reserveCurrent = metrics.totalInvestments;
-  const reserveTarget = metrics.savingsGoalTarget ?? 0;
-  const reserveProgressPct =
-    reserveTarget > 0 ? Math.min((reserveCurrent / reserveTarget) * 100, 100) : 0;
+  const activeAdjustments = React.useMemo(
+    () => balanceAdjustments.filter((a) => a.status === 'active'),
+    [balanceAdjustments]
+  );
+  const reconciledAdjustments = React.useMemo(
+    () => balanceAdjustments.filter((a) => a.status === 'reconciled').slice(0, 5),
+    [balanceAdjustments]
+  );
+  const totalAdjustmentDelta = React.useMemo(
+    () => getAccountAdjustmentDelta(balanceAdjustments),
+    [balanceAdjustments]
+  );
+
+  const handleAddAdjustment = (e: React.FormEvent) => {
+    e.preventDefault();
+    const val = parseFloat(adjAmount.replace(',', '.'));
+    if (!adjAccountId || !Number.isFinite(val) || val <= 0) return;
+    addBalanceAdjustment({
+      account_id: adjAccountId,
+      type: adjType,
+      amount: val,
+      description: adjDescription,
+    });
+    setAdjAmount('');
+    setAdjDescription('');
+  };
 
   const visibleDays = React.useMemo(
     () =>
@@ -298,8 +343,16 @@ export default function PlanejamentoPage() {
                 </span>
                 <Wallet className="w-4 h-4 text-muted-foreground" />
               </div>
-              <div className="text-2xl font-bold tabular-nums tracking-tight text-foreground">
-                {formatCurrency(realBalance)}
+              <div>
+                <div className="text-2xl font-bold tabular-nums tracking-tight text-foreground">
+                  {formatCurrency(realBalance)}
+                </div>
+                {totalAdjustmentDelta !== 0 && (
+                  <div className="text-[11px] text-amber-400 mt-1 tabular-nums">
+                    Ajuste manual ativo: {totalAdjustmentDelta > 0 ? '+' : ''}
+                    {formatCurrency(totalAdjustmentDelta)}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -438,6 +491,211 @@ export default function PlanejamentoPage() {
           </div>
         </Card>
       </section>
+
+      {/* BENTO ROW 1.5: Ajustes Transitórios (Aguardando Open Finance) */}
+      <Card className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="text-[15px] font-semibold text-foreground flex items-center gap-2">
+              <Clock className="w-4 h-4 text-amber-400" />
+              Ajustes Transitórios (Aguardando Open Finance)
+            </h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Registre saídas ou entradas que já aconteceram no banco mas ainda não atualizaram na integração. Quando o banco sincronizar, o ajuste é conciliado automaticamente sem duplicar.
+            </p>
+          </div>
+          {totalAdjustmentDelta !== 0 && (
+            <Badge variant="warning" className="self-start sm:self-center shrink-0 tabular-nums">
+              Impacto no saldo: {totalAdjustmentDelta > 0 ? '+' : ''}
+              {formatCurrency(totalAdjustmentDelta)}
+            </Badge>
+          )}
+        </div>
+
+        <form
+          onSubmit={handleAddAdjustment}
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-end"
+        >
+          <div className="lg:col-span-3">
+            <label className="text-[11px] font-medium text-muted-foreground mb-1 block">
+              Conta
+            </label>
+            <select
+              value={adjAccountId}
+              onChange={(e) => setAdjAccountId(e.target.value)}
+              className="w-full h-10 rounded-xl bg-secondary border border-border px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+            >
+              {liquidAccounts.length === 0 ? (
+                <option value="">Nenhuma conta conectada</option>
+              ) : (
+                liquidAccounts.map((acc) => (
+                  <option key={acc.id} value={acc.id}>
+                    {acc.name} ({formatCurrency(acc.current_balance)})
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+
+          <div className="lg:col-span-3">
+            <label className="text-[11px] font-medium text-muted-foreground mb-1 block">
+              Movimento já ocorrido
+            </label>
+            <div className="grid grid-cols-2 gap-1.5 bg-secondary p-1 rounded-xl border border-border">
+              <button
+                type="button"
+                onClick={() => setAdjType('outflow')}
+                className={cn(
+                  'h-8 rounded-lg text-xs font-medium transition-colors',
+                  adjType === 'outflow'
+                    ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
+              >
+                Já saiu (-)
+              </button>
+              <button
+                type="button"
+                onClick={() => setAdjType('inflow')}
+                className={cn(
+                  'h-8 rounded-lg text-xs font-medium transition-colors',
+                  adjType === 'inflow'
+                    ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
+              >
+                Já entrou (+)
+              </button>
+            </div>
+          </div>
+
+          <div className="lg:col-span-2">
+            <label className="text-[11px] font-medium text-muted-foreground mb-1 block">
+              Valor (R$)
+            </label>
+            <Input
+              type="number"
+              step="0.01"
+              min="0.01"
+              placeholder="5000.00"
+              value={adjAmount}
+              onChange={(e) => setAdjAmount(e.target.value)}
+              required
+            />
+          </div>
+
+          <div className="lg:col-span-2">
+            <label className="text-[11px] font-medium text-muted-foreground mb-1 block">
+              Descrição
+            </label>
+            <Input
+              type="text"
+              placeholder="Ex.: Pix R$ 5.000 Inter"
+              value={adjDescription}
+              onChange={(e) => setAdjDescription(e.target.value)}
+            />
+          </div>
+
+          <div className="lg:col-span-2">
+            <Button
+              type="submit"
+              disabled={liquidAccounts.length === 0}
+              className="w-full h-10"
+            >
+              <Plus className="w-4 h-4 mr-1.5" />
+              Aplicar
+            </Button>
+          </div>
+        </form>
+
+        {(activeAdjustments.length > 0 || reconciledAdjustments.length > 0) && (
+          <div className="space-y-2 pt-1">
+            {activeAdjustments.map((adj) => (
+              <div
+                key={adj.id}
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl bg-amber-500/10 border border-amber-500/25 px-3.5 py-2.5"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-sm font-medium text-foreground">
+                      {adj.description}
+                    </span>
+                    <Badge variant="outline" className="text-[10px]">
+                      {adj.account_name}
+                    </Badge>
+                    <Badge variant="warning" className="text-[10px]">
+                      Aguardando banco
+                    </Badge>
+                  </div>
+                  <div className="text-[11px] text-muted-foreground mt-0.5 tabular-nums">
+                    Saldo base da integração: {formatCurrency(adj.base_pluggy_balance)} • Auto-concilia quando o banco atualizar
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span
+                    className={cn(
+                      'text-sm font-bold tabular-nums mr-1',
+                      adj.type === 'outflow' ? 'text-rose-400' : 'text-emerald-400'
+                    )}
+                  >
+                    {adj.type === 'outflow' ? '-' : '+'}
+                    {formatCurrency(adj.amount)}
+                  </span>
+                  <button
+                    type="button"
+                    title="Marcar como conciliado manualmente"
+                    onClick={() => reconcileBalanceAdjustment(adj.id)}
+                    className="p-1.5 rounded-lg text-emerald-400 hover:bg-emerald-500/15 transition-colors"
+                  >
+                    <Check className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    title="Remover ajuste"
+                    onClick={() => removeBalanceAdjustment(adj.id)}
+                    className="p-1.5 rounded-lg text-muted-foreground hover:text-rose-400 hover:bg-rose-500/15 transition-colors"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+
+            {reconciledAdjustments.map((adj) => (
+              <div
+                key={adj.id}
+                className="flex items-center justify-between gap-2 rounded-xl bg-secondary/40 border border-border/50 px-3.5 py-2 opacity-75"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span className="text-xs font-medium text-foreground line-through">
+                      {adj.description}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">
+                      • {adj.reconciled_reason || 'Conciliado'}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {adj.type === 'outflow' ? '-' : '+'}
+                    {formatCurrency(adj.amount)}
+                  </span>
+                  <button
+                    type="button"
+                    title="Limpar histórico"
+                    onClick={() => removeBalanceAdjustment(adj.id)}
+                    className="p-1 rounded-lg text-muted-foreground hover:text-foreground"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
 
       {/* BENTO ROW 2: Daily Projected Balance Curve */}
       <Card className="space-y-4">
