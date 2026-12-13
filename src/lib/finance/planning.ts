@@ -69,7 +69,6 @@ export function buildDailyProjection(
   items: PlanningItem[],
   options?: {
     initialBalance?: number;
-    includeVA?: boolean;
   }
 ): {
   days: DailyProjectionRow[];
@@ -84,13 +83,8 @@ export function buildDailyProjection(
   const month = Number(mStr) || new Date().getMonth() + 1;
   const daysInMonth = new Date(year, month, 0).getDate();
   const initialBalance = Number(options?.initialBalance ?? 0);
-  const includeVA = options?.includeVA !== false;
 
-  const activeItems = items.filter((item) => {
-    if (!isItemActiveInMonth(item, yearMonth)) return false;
-    if (!includeVA && item.isVA) return false;
-    return true;
-  });
+  const activeItems = items.filter((item) => isItemActiveInMonth(item, yearMonth));
 
   const byDay = new Map<number, PlanningItem[]>();
   for (const item of activeItems) {
@@ -279,10 +273,10 @@ export const DEFAULT_JOAO_PEDRO_PLANNING_ITEMS: PlanningItem[] = [
     isActive: true,
   },
 
-  // Saídas Dia 7 (Cartões de Crédito)
+  // Saídas Dia 7 (Faturas de Cartão — ciclo do mês anterior pago no dia 7)
   {
     id: 'plan-exp-inter',
-    title: 'Fatura Cartão Inter (Canva + Mobills)',
+    title: 'Fatura Inter (ciclo anterior: Canva + Mobills)',
     type: 'expense',
     amount: 54.9,
     day: 7,
@@ -292,7 +286,7 @@ export const DEFAULT_JOAO_PEDRO_PLANNING_ITEMS: PlanningItem[] = [
   },
   {
     id: 'plan-exp-itau',
-    title: 'Fatura Cartão Itaú (Seguro, Google, Processador, Monitor)',
+    title: 'Fatura Itaú (ciclo anterior: Seguro, Google, Processador, Monitor)',
     type: 'expense',
     amount: 450.43,
     day: 7,

@@ -26,7 +26,6 @@ describe('Daily Income & Expense Projection Engine', () => {
   it('computes exact daily projection totals for Joao Pedro rules in Dec 2026', () => {
     const result = buildDailyProjection('2026-12', DEFAULT_JOAO_PEDRO_PLANNING_ITEMS, {
       initialBalance: 0,
-      includeVA: true,
     });
 
     // Total income = 1329.78 + 1000 + 1454.63 + 1620 = 5404.41

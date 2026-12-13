@@ -44,7 +44,6 @@ export default function PlanejamentoPage() {
     metrics,
     planningItems,
     planningInitialBalance,
-    planningIncludeVA,
     setPlanningConfig,
     upsertPlanningItem,
     deletePlanningItem,
@@ -72,9 +71,8 @@ export default function PlanejamentoPage() {
     () =>
       buildDailyProjection(selectedMonth, planningItems, {
         initialBalance: planningInitialBalance,
-        includeVA: planningIncludeVA,
       }),
-    [selectedMonth, planningItems, planningInitialBalance, planningIncludeVA]
+    [selectedMonth, planningItems, planningInitialBalance]
   );
 
   // Clamp compareDay to valid days in selectedMonth
@@ -175,23 +173,77 @@ export default function PlanejamentoPage() {
                 <AlertTriangle className="w-5 h-5 text-rose-400" />
               )}
               <span className="text-sm font-semibold text-foreground">
-                Comparação no Dia {clampedCompareDay}
+                Dia {String(clampedCompareDay).padStart(2, '0')} ({targetDayRow?.weekdayLabel})
               </span>
             </div>
 
-            <div className="flex items-center gap-2">
-              <label className="text-[11px] text-muted-foreground">Simular dia:</label>
-              <select
-                value={clampedCompareDay}
-                onChange={(e) => setCompareDay(Number(e.target.value))}
-                className="h-8 rounded-full border border-input bg-card px-3 text-xs font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-              >
-                {projection.days.map((d) => (
-                  <option key={d.day} value={d.day}>
-                    Dia {String(d.day).padStart(2, '0')} ({d.weekdayLabel})
-                  </option>
-                ))}
-              </select>
+            <button
+              type="button"
+              onClick={() => setCompareDay(new Date().getDate())}
+              className="px-3 py-1 rounded-full bg-secondary hover:bg-secondary/80 text-[11px] font-semibold text-foreground transition-colors"
+            >
+              Ir para Hoje
+            </button>
+          </div>
+
+          {/* Interactive Sliding Timeline */}
+          <div className="rounded-2xl bg-secondary/70 dark:bg-[#16161c] border border-border/60 p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+              <span>Deslize na timeline para escolher o dia</span>
+              <span className="font-semibold text-foreground tabular-nums">
+                Dia {String(clampedCompareDay).padStart(2, '0')} / {projection.days.length}
+              </span>
+            </div>
+
+            <input
+              type="range"
+              min={1}
+              max={projection.days.length || 30}
+              value={clampedCompareDay}
+              onChange={(e) => setCompareDay(Number(e.target.value))}
+              className="w-full h-2 rounded-full appearance-none cursor-pointer bg-secondary accent-blue-500"
+              aria-label="Timeline do mês"
+            />
+
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              {projection.days.map((d) => {
+                const isSelected = d.day === clampedCompareDay;
+                const hasIncome = d.incomes.length > 0;
+                const hasExpense = d.expenses.length > 0;
+                return (
+                  <button
+                    key={d.day}
+                    type="button"
+                    onClick={() => setCompareDay(d.day)}
+                    className={cn(
+                      'min-w-[34px] h-10 rounded-xl flex flex-col items-center justify-center text-[11px] font-semibold transition-all shrink-0 tabular-nums',
+                      isSelected
+                        ? 'bg-blue-500 text-white shadow-md shadow-blue-500/30'
+                        : 'bg-background/60 text-muted-foreground hover:text-foreground border border-border/50'
+                    )}
+                  >
+                    <span>{String(d.day).padStart(2, '0')}</span>
+                    <span className="flex items-center gap-0.5 mt-0.5 h-1">
+                      {hasIncome && (
+                        <span
+                          className={cn(
+                            'w-1 h-1 rounded-full',
+                            isSelected ? 'bg-white' : 'bg-emerald-400'
+                          )}
+                        />
+                      )}
+                      {hasExpense && (
+                        <span
+                          className={cn(
+                            'w-1 h-1 rounded-full',
+                            isSelected ? 'bg-white/80' : 'bg-rose-400'
+                          )}
+                        />
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -300,30 +352,12 @@ export default function PlanejamentoPage() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setPlanningConfig({ includeVA: !planningIncludeVA })}
-              className={cn(
-                'w-full rounded-2xl border p-3 flex items-center justify-between gap-3 text-left transition-colors',
-                planningIncludeVA
-                  ? 'bg-secondary/70 border-emerald-500/30'
-                  : 'bg-secondary/30 border-border/50 opacity-75'
-              )}
-            >
-              <div>
-                <div className="text-xs font-semibold text-foreground">
-                  Incluir Vale Alimentação (R$ 1.000)
-                </div>
-                <div className="text-[11px] text-muted-foreground">
-                  {planningIncludeVA
-                    ? 'Contando o VA na projeção total'
-                    : 'Mostrando apenas dinheiro livre em conta'}
-                </div>
-              </div>
-              <Badge variant={planningIncludeVA ? 'success' : 'outline'}>
-                {planningIncludeVA ? 'Ativo' : 'Oculto'}
-              </Badge>
-            </button>
+            <div className="rounded-2xl bg-secondary/50 border border-border/60 p-3.5 text-xs text-muted-foreground space-y-1">
+              <div className="font-semibold text-foreground">Como o ciclo funciona</div>
+              <p className="leading-relaxed">
+                O <strong>SESI (R$ 1.620)</strong> cai no último dia do mês anterior e entra como saldo inicial no dia 1 para cobrir Casamento (dia 4) e Casa (dia 5). As faturas do dia 7 refletem os gastos do ciclo anterior e o Vale Alimentação (R$ 1.000) já está incluído no dia 5.
+              </p>
+            </div>
           </div>
         </Card>
       </section>
