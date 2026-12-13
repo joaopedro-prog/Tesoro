@@ -14,6 +14,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Zap,
+  CalendarClock,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -26,6 +27,7 @@ export interface NavItem {
 
 const navItems: NavItem[] = [
   { name: 'Dashboard', href: '/', icon: LayoutDashboard },
+  { name: 'Planejamento', href: '/planejamento', icon: CalendarClock },
   { name: 'Contas & Carteiras', href: '/contas', icon: Wallet },
   { name: 'Transações', href: '/transacoes', icon: ArrowLeftRight },
   { name: 'Cartões & Faturas', href: '/cartoes', icon: CreditCard },

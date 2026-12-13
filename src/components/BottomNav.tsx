@@ -17,6 +17,7 @@ import {
   PieChart,
   Settings,
   LogOut,
+  CalendarClock,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { createBrowserClient } from '@/lib/supabase/client';
@@ -140,12 +141,20 @@ export function BottomNav({ onOpenNewTransaction }: BottomNavProps) {
 
             <div className="grid grid-cols-2 gap-2.5">
               <Link
-                href="/transacoes"
+                href="/planejamento"
                 onClick={() => setShowMoreMenu(false)}
                 className="flex items-center gap-2.5 p-3 rounded-2xl bg-secondary/70 border border-border/60 text-xs font-semibold text-foreground"
               >
-                <ArrowLeftRight className="w-4 h-4 text-blue-400 shrink-0" />
-                <span>Transações</span>
+                <CalendarClock className="w-4 h-4 text-sky-400 shrink-0" />
+                <span>Planejamento</span>
+              </Link>
+              <Link
+                href="/contas"
+                onClick={() => setShowMoreMenu(false)}
+                className="flex items-center gap-2.5 p-3 rounded-2xl bg-secondary/70 border border-border/60 text-xs font-semibold text-foreground"
+              >
+                <Wallet className="w-4 h-4 text-teal-400 shrink-0" />
+                <span>Contas</span>
               </Link>
               <Link
                 href="/integracoes"

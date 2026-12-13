@@ -2,6 +2,10 @@
 
 import * as React from 'react';
 import { createBrowserClient } from '@/lib/supabase/client';
+import {
+  DEFAULT_JOAO_PEDRO_PLANNING_ITEMS,
+  type PlanningItem,
+} from '@/lib/finance/planning';
 import type {
   Account,
   AccountType,
@@ -44,6 +48,9 @@ interface PersistedState {
   pluggyItems: SavedPluggyItem[];
   goalTarget: number;
   goalName: string;
+  planningItems?: PlanningItem[];
+  planningInitialBalance?: number;
+  planningIncludeVA?: boolean;
 }
 
 const STORAGE_STATE_KEY = 'meu_financeiro_real_state_v1';
@@ -72,6 +79,9 @@ const EMPTY_STATE: PersistedState = {
   pluggyItems: [],
   goalTarget: 0,
   goalName: 'Objetivo Principal',
+  planningItems: DEFAULT_JOAO_PEDRO_PLANNING_ITEMS,
+  planningInitialBalance: 0,
+  planningIncludeVA: true,
 };
 
 function getCurrentMonthISO(): string {
@@ -147,6 +157,9 @@ export interface FinanceContextValue {
   invoices: CreditCardInvoice[];
   transactions: PersistedTransaction[];
   pluggyItems: SavedPluggyItem[];
+  planningItems: PlanningItem[];
+  planningInitialBalance: number;
+  planningIncludeVA: boolean;
   goalTarget: number;
   goalName: string;
   selectedMonth: string;
@@ -164,6 +177,10 @@ export interface FinanceContextValue {
   upcomingBills: UpcomingBill[];
   budgetAlerts: BudgetLimitAlert[];
   updateUserProfile: (data: { fullName: string; goalTarget?: number; goalName?: string }) => Promise<void>;
+  setPlanningConfig: (patch: { initialBalance?: number; includeVA?: boolean }) => void;
+  upsertPlanningItem: (item: PlanningItem) => void;
+  deletePlanningItem: (id: string) => void;
+  resetPlanningToDefault: () => void;
   updateTransaction: (
     id: string,
     patch: Partial<Pick<PersistedTransaction, 'is_considered' | 'custom_description' | 'notes' | 'category_id' | 'status'>>
@@ -224,6 +241,12 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           pluggyItems: localItems,
           goalTarget: parsed.goalTarget || 0,
           goalName: parsed.goalName || 'Objetivo Principal',
+          planningItems:
+            Array.isArray(parsed.planningItems) && parsed.planningItems.length > 0
+              ? parsed.planningItems
+              : DEFAULT_JOAO_PEDRO_PLANNING_ITEMS,
+          planningInitialBalance: parsed.planningInitialBalance ?? 0,
+          planningIncludeVA: parsed.planningIncludeVA !== false,
         });
       } else {
         const legacyRaw = localStorage.getItem(LEGACY_PLUGGY_ITEMS_KEY);
@@ -313,6 +336,12 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
             pluggyItems: remote.pluggyItems || [],
             goalTarget: remote.goalTarget || 0,
             goalName: remote.goalName || 'Objetivo Principal',
+            planningItems:
+              Array.isArray(remote.planningItems) && remote.planningItems.length > 0
+                ? remote.planningItems
+                : DEFAULT_JOAO_PEDRO_PLANNING_ITEMS,
+            planningInitialBalance: remote.planningInitialBalance ?? 0,
+            planningIncludeVA: remote.planningIncludeVA !== false,
           };
           hydratedAccountsCount = normalizedRemote.accounts.length;
           lastCloudJsonRef.current = JSON.stringify(normalizedRemote);
@@ -1078,6 +1107,46 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const setPlanningConfig = React.useCallback(
+    (patch: { initialBalance?: number; includeVA?: boolean }) => {
+      setState((prev) => ({
+        ...prev,
+        planningInitialBalance:
+          patch.initialBalance !== undefined ? patch.initialBalance : prev.planningInitialBalance ?? 0,
+        planningIncludeVA:
+          patch.includeVA !== undefined ? patch.includeVA : prev.planningIncludeVA !== false,
+      }));
+    },
+    []
+  );
+
+  const upsertPlanningItem = React.useCallback((item: PlanningItem) => {
+    setState((prev) => {
+      const current = prev.planningItems ?? DEFAULT_JOAO_PEDRO_PLANNING_ITEMS;
+      const exists = current.some((i) => i.id === item.id);
+      const next = exists
+        ? current.map((i) => (i.id === item.id ? item : i))
+        : [...current, item];
+      return { ...prev, planningItems: next };
+    });
+  }, []);
+
+  const deletePlanningItem = React.useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      planningItems: (prev.planningItems ?? DEFAULT_JOAO_PEDRO_PLANNING_ITEMS).filter(
+        (i) => i.id !== id
+      ),
+    }));
+  }, []);
+
+  const resetPlanningToDefault = React.useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      planningItems: DEFAULT_JOAO_PEDRO_PLANNING_ITEMS,
+    }));
+  }, []);
+
   const clearAllData = React.useCallback(() => {
     setState(EMPTY_STATE);
     localStorage.removeItem(STORAGE_STATE_KEY);
@@ -1256,6 +1325,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     invoices: state.invoices,
     transactions: state.transactions,
     pluggyItems: state.pluggyItems,
+    planningItems: state.planningItems ?? DEFAULT_JOAO_PEDRO_PLANNING_ITEMS,
+    planningInitialBalance: state.planningInitialBalance ?? 0,
+    planningIncludeVA: state.planningIncludeVA !== false,
     goalTarget: state.goalTarget,
     goalName: state.goalName,
     selectedMonth,
@@ -1266,6 +1338,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     syncMessage,
     ...derived,
     updateUserProfile,
+    setPlanningConfig,
+    upsertPlanningItem,
+    deletePlanningItem,
+    resetPlanningToDefault,
     updateTransaction,
     toggleTransactionConsidered,
     syncPluggyItem,
