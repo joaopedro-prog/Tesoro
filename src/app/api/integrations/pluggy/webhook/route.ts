@@ -28,13 +28,48 @@ export async function POST(req: NextRequest) {
 
     const { event, itemId } = payload;
 
-    // Process event asynchronously or inline
-    if (itemId && (event === 'transactions/new' || event === 'item/updated')) {
-      const syncEngine = new PluggySyncEngine();
-      // Execute background sync for this item
-      await syncEngine.syncItem({ itemId }).catch((err) => {
-        console.error(`[Pluggy Webhook] Background sync error for item ${itemId}:`, err);
-      });
+    // Process event inline & push alerts to cloud state if service role is configured
+    if (
+      itemId &&
+      (event === 'transactions/new' ||
+        event === 'transactions/created' ||
+        event === 'item/updated')
+    ) {
+      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+      if (supabaseUrl && serviceRoleKey) {
+        try {
+          const { createClient: createSupabaseAdmin } = await import('@supabase/supabase-js');
+          const { syncPluggyItemInCloudForUser } = await import(
+            '../../../../../lib/notifications/background-sync.ts'
+          );
+          const supabase = createSupabaseAdmin(supabaseUrl, serviceRoleKey, {
+            auth: { persistSession: false },
+          });
+          const { data: conn } = await supabase
+            .from('pluggy_connections')
+            .select('user_id, connector_name')
+            .eq('item_id', itemId)
+            .maybeSingle();
+
+          if (conn?.user_id) {
+            await syncPluggyItemInCloudForUser(
+              supabase,
+              conn.user_id,
+              itemId,
+              conn.connector_name
+            );
+          }
+        } catch (err) {
+          console.error(`[Pluggy Webhook] Cloud sync error for item ${itemId}:`, err);
+        }
+      } else {
+        const syncEngine = new PluggySyncEngine();
+        await syncEngine.syncItem({ itemId }).catch((err) => {
+          console.error(`[Pluggy Webhook] Background sync error for item ${itemId}:`, err);
+        });
+      }
     }
 
     return NextResponse.json({

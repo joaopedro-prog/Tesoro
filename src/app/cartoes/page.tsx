@@ -28,10 +28,13 @@ import { AppShell } from '@/components/AppShell';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { Modal } from '@/components/ui/Modal';
+import { Input } from '@/components/ui/Input';
 import { AccelerationGauge } from '@/components/dashboard/AccelerationGauge';
 import { TransactionDetailModal } from '@/components/modals/TransactionDetailModal';
 import { useFinance, type PersistedTransaction } from '@/lib/store/FinanceContext';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
+import type { CreditCard as CreditCardType } from '@/types';
 
 const MONTH_SHORT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 
@@ -74,12 +77,43 @@ export default function CartoesPage() {
     categories,
     selectedMonth,
     toggleTransactionConsidered,
+    updateCard,
   } = useFinance();
 
   const [mounted, setMounted] = React.useState(false);
   const [selectedCardId, setSelectedCardId] = React.useState<string>('all');
   const [txFilter, setTxFilter] = React.useState<'all' | 'installment' | 'single'>('all');
   const [inspectedTx, setInspectedTx] = React.useState<PersistedTransaction | null>(null);
+  const [editingCard, setEditingCard] = React.useState<CreditCardType | null>(null);
+  const [editCardName, setEditCardName] = React.useState('');
+  const [editCardColor, setEditCardColor] = React.useState('#7c3aed');
+
+  const CARD_COLORS = [
+    { label: 'Laranja Inter', value: '#ea580c' },
+    { label: 'Azul Itaú', value: '#2563eb' },
+    { label: 'Roxo Nubank', value: '#7c3aed' },
+    { label: 'Esmeralda', value: '#059669' },
+    { label: 'Obsidian', value: '#1e293b' },
+    { label: 'Rosa', value: '#e11d48' },
+    { label: 'Dourado', value: '#ca8a04' },
+    { label: 'Índigo', value: '#4f46e5' },
+  ];
+
+  const openEditCard = (card: CreditCardType) => {
+    setEditingCard(card);
+    setEditCardName(card.name);
+    setEditCardColor(card.color || '#7c3aed');
+  };
+
+  const handleSaveCardStyle = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCard) return;
+    updateCard(editingCard.id, {
+      name: editCardName.trim() || editingCard.name,
+      color: editCardColor,
+    });
+    setEditingCard(null);
+  };
 
   React.useEffect(() => {
     setMounted(true);
@@ -504,14 +538,24 @@ export default function CartoesPage() {
                     background: `linear-gradient(135deg, ${card.color || '#312e81'}, #09090b)`,
                   }}
                 >
-                  <div className="flex justify-between items-start">
-                    <div>
+                  <div className="flex justify-between items-start gap-2">
+                    <div className="min-w-0">
                       <span className="text-[10px] uppercase font-bold tracking-widest opacity-70">
                         {card.brand}
                       </span>
-                      <h3 className="text-base font-bold mt-0.5">{card.name}</h3>
+                      <h3 className="text-base font-bold mt-0.5 truncate">{card.name}</h3>
                     </div>
-                    <CardIcon className="w-6 h-6 opacity-80" />
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openEditCard(card)}
+                        className="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white transition-colors"
+                        title="Personalizar nome e cor do cartão"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <CardIcon className="w-6 h-6 opacity-80" />
+                    </div>
                   </div>
 
                   <div className="mt-7 flex justify-between items-end">
@@ -989,6 +1033,67 @@ export default function CartoesPage() {
         transaction={inspectedTx}
         onClose={() => setInspectedTx(null)}
       />
+
+      {/* Customize Card Name & Color Modal */}
+      <Modal
+        isOpen={Boolean(editingCard)}
+        onClose={() => setEditingCard(null)}
+        title="Personalizar Cartão"
+        description="Escolha um nome fácil de identificar e uma cor para diferenciar este cartão."
+      >
+        <form onSubmit={handleSaveCardStyle} className="space-y-4">
+          <div>
+            <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+              Nome do Cartão
+            </label>
+            <Input
+              required
+              placeholder="Ex: Itaú Platinum, Inter Principal..."
+              value={editCardName}
+              onChange={(e) => setEditCardName(e.target.value)}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-xs font-medium text-muted-foreground block">
+              Cor do Cartão
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              {CARD_COLORS.map((c) => (
+                <button
+                  key={c.value}
+                  type="button"
+                  onClick={() => setEditCardColor(c.value)}
+                  className={cn(
+                    'w-8 h-8 rounded-full border-2 transition-transform',
+                    editCardColor === c.value
+                      ? 'border-white scale-110 shadow-md'
+                      : 'border-transparent opacity-80 hover:opacity-100'
+                  )}
+                  style={{ backgroundColor: c.value }}
+                  title={c.label}
+                />
+              ))}
+              <input
+                type="color"
+                value={editCardColor}
+                onChange={(e) => setEditCardColor(e.target.value)}
+                className="w-8 h-8 rounded-full border border-border bg-transparent cursor-pointer"
+                title="Cor personalizada"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-border/50">
+            <Button type="button" variant="secondary" size="sm" onClick={() => setEditingCard(null)}>
+              Cancelar
+            </Button>
+            <Button type="submit" size="sm" className="bg-foreground text-background hover:bg-foreground/90">
+              Salvar Cartão
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </AppShell>
   );
 }

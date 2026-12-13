@@ -57,10 +57,22 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  // Refresh auth session
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Skip auth refresh on Next.js RSC prefetches, static files, and API routes
+  // to prevent concurrent refresh-token rotation races from invalidating the session
+  const isPrefetch =
+    request.headers.get('next-router-prefetch') === '1' ||
+    request.headers.get('purpose') === 'prefetch';
+
+  if (
+    isPrefetch ||
+    request.nextUrl.pathname.startsWith('/api/') ||
+    request.nextUrl.pathname === '/sw.js' ||
+    request.nextUrl.pathname === '/manifest.json' ||
+    request.nextUrl.pathname.startsWith('/icons/') ||
+    request.nextUrl.pathname.startsWith('/_next')
+  ) {
+    return response;
+  }
 
   // Disable public signup route
   if (request.nextUrl.pathname.startsWith('/cadastro')) {
@@ -69,19 +81,34 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  // If unauthenticated and accessing protected routes, redirect to login
   const isAuthRoute =
     request.nextUrl.pathname.startsWith('/login') ||
     request.nextUrl.pathname.startsWith('/auth');
 
-  const isPublicRoute =
-    isAuthRoute ||
-    request.nextUrl.pathname === '/sw.js' ||
-    request.nextUrl.pathname === '/manifest.json' ||
-    request.nextUrl.pathname.startsWith('/icons/') ||
-    request.nextUrl.pathname.startsWith('/_next');
+  // Refresh auth session safely
+  let user = null;
+  let authError: any = null;
+  try {
+    const { data, error } = await supabase.auth.getUser();
+    user = data?.user ?? null;
+    authError = error;
+  } catch (err) {
+    authError = err;
+  }
 
-  if (!user && !isPublicRoute) {
+  const hasAuthCookie = request.cookies
+    .getAll()
+    .some((c) => c.name.includes('auth-token'));
+
+  // Only redirect to /login if there is genuinely no valid user (and not just a transient network error with an existing session cookie)
+  const isTransientError =
+    Boolean(authError) &&
+    authError?.status !== 401 &&
+    authError?.status !== 403 &&
+    authError?.code !== 'refresh_token_not_found' &&
+    hasAuthCookie;
+
+  if (!user && !isAuthRoute && !isTransientError) {
     const url = request.nextUrl.clone();
     url.pathname = '/login';
     return NextResponse.redirect(url);

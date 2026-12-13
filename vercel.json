@@ -7,6 +7,13 @@
           "type": "schedule/v1beta"
         }
       ]
+    },
+    "src/app/api/schedules/pluggy-autosync/route.ts": {
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
     }
   },
   "schedules": {
@@ -14,6 +21,11 @@
       "schedule": "0 8 * * *",
       "timezone": "America/Sao_Paulo",
       "function": "api/schedules/due-reminders"
+    },
+    "pluggy-autosync": {
+      "schedule": "*/30 * * * *",
+      "timezone": "America/Sao_Paulo",
+      "function": "api/schedules/pluggy-autosync"
     }
   }
 }

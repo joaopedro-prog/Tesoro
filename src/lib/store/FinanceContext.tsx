@@ -51,6 +51,7 @@ interface PersistedState {
   planningItems?: PlanningItem[];
   planningInitialBalance?: number;
   planningIncludeVA?: boolean;
+  customCardSettings?: Record<string, { name?: string; color?: string }>;
 }
 
 const STORAGE_STATE_KEY = 'meu_financeiro_real_state_v1';
@@ -175,6 +176,7 @@ export interface FinanceContextValue {
   upcomingBills: UpcomingBill[];
   budgetAlerts: BudgetLimitAlert[];
   updateUserProfile: (data: { fullName: string; goalTarget?: number; goalName?: string }) => Promise<void>;
+  updateCard: (cardId: string, patch: { name?: string; color?: string }) => void;
   setPlanningConfig: (patch: { initialBalance?: number }) => void;
   upsertPlanningItem: (item: PlanningItem) => void;
   deletePlanningItem: (id: string) => void;
@@ -338,6 +340,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
                 ? remote.planningItems
                 : DEFAULT_JOAO_PEDRO_PLANNING_ITEMS,
             planningInitialBalance: remote.planningInitialBalance ?? 1620,
+            customCardSettings: remote.customCardSettings || {},
           };
           hydratedAccountsCount = normalizedRemote.accounts.length;
           lastCloudJsonRef.current = JSON.stringify(normalizedRemote);
@@ -577,17 +580,21 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
               const closingDay = parseDayFromISO(pAcc.creditData?.balanceCloseDate, 10);
               const dueDay = parseDayFromISO(pAcc.creditData?.balanceDueDate, 17);
 
+              const custom = prev.customCardSettings?.[cardId];
+              const existingCard = nextCards.find((c) => c.id === cardId);
+              const defaultName = pAcc.name?.toLowerCase().includes(connectorName.toLowerCase())
+                ? pAcc.name
+                : `${connectorName} • ${pAcc.name || 'Cartão'}`;
+
               const cardObj: CreditCard = {
                 id: cardId,
-                name: pAcc.name?.toLowerCase().includes(connectorName.toLowerCase())
-                  ? pAcc.name
-                  : `${connectorName} • ${pAcc.name || 'Cartão'}`,
+                name: custom?.name || existingCard?.name || defaultName,
                 brand: pAcc.creditData?.brand || connectorName,
                 credit_limit: creditLimit,
                 available_limit: availableLimit,
                 closing_day: closingDay,
                 due_day: dueDay,
-                color: '#7c3aed',
+                color: custom?.color || existingCard?.color || '#7c3aed',
                 is_active: true,
               };
 
@@ -819,15 +826,26 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     }
   }, [state.pluggyItems, syncPluggyItem]);
 
-  // Auto-sync once on startup if there are saved Pluggy items but no accounts hydrated yet
+  // Auto-sync Pluggy items automatically on startup and when returning to the app if stale (>15 min)
   const autoSyncedRef = React.useRef(false);
   React.useEffect(() => {
-    if (!isHydrated || autoSyncedRef.current) return;
-    if (state.pluggyItems.length > 0 && state.accounts.length === 0) {
+    if (!isHydrated || state.pluggyItems.length === 0) return;
+    const STALE_MS = 15 * 60 * 1000;
+    const now = Date.now();
+    const needsSync =
+      state.accounts.length === 0 ||
+      state.pluggyItems.some((item) => {
+        const ts = Date.parse(item.lastSyncAt || '');
+        return !Number.isFinite(ts) || now - ts > STALE_MS;
+      });
+
+    if (needsSync && !autoSyncedRef.current && !isSyncing) {
       autoSyncedRef.current = true;
-      void syncAllPluggyItems();
+      void syncAllPluggyItems().finally(() => {
+        autoSyncedRef.current = false;
+      });
     }
-  }, [isHydrated, state.pluggyItems.length, state.accounts.length, syncAllPluggyItems]);
+  }, [isHydrated, state.pluggyItems, state.accounts.length, isSyncing, syncAllPluggyItems]);
 
   const removePluggyItem = React.useCallback((itemId: string) => {
     setState((prev) => ({
@@ -1103,6 +1121,38 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const updateCard = React.useCallback(
+    (cardId: string, patch: { name?: string; color?: string }) => {
+      setState((prev) => {
+        const nextCustom = {
+          ...(prev.customCardSettings || {}),
+          [cardId]: {
+            ...(prev.customCardSettings?.[cardId] || {}),
+            ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
+            ...(patch.color !== undefined ? { color: patch.color } : {}),
+          },
+        };
+        const nextCards = prev.cards.map((c) =>
+          c.id === cardId
+            ? {
+                ...c,
+                ...(patch.name !== undefined && patch.name.trim()
+                  ? { name: patch.name.trim() }
+                  : {}),
+                ...(patch.color !== undefined ? { color: patch.color } : {}),
+              }
+            : c
+        );
+        return {
+          ...prev,
+          cards: nextCards,
+          customCardSettings: nextCustom,
+        };
+      });
+    },
+    []
+  );
+
   const setPlanningConfig = React.useCallback(
     (patch: { initialBalance?: number }) => {
       setState((prev) => ({
@@ -1331,6 +1381,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     syncMessage,
     ...derived,
     updateUserProfile,
+    updateCard,
     setPlanningConfig,
     upsertPlanningItem,
     deletePlanningItem,
