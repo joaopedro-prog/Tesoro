@@ -50,6 +50,7 @@ interface PersistedState {
   goalName: string;
   planningItems?: PlanningItem[];
   planningInitialBalance?: number;
+  planningOperationalFloor?: number;
   planningIncludeVA?: boolean;
   customCardSettings?: Record<string, { name?: string; color?: string }>;
 }
@@ -82,6 +83,7 @@ const EMPTY_STATE: PersistedState = {
   goalName: 'Objetivo Principal',
   planningItems: DEFAULT_JOAO_PEDRO_PLANNING_ITEMS,
   planningInitialBalance: 1620, // SESI recebido no último dia do mês anterior
+  planningOperationalFloor: 1000,
 };
 
 function getCurrentMonthISO(): string {
@@ -159,6 +161,7 @@ export interface FinanceContextValue {
   pluggyItems: SavedPluggyItem[];
   planningItems: PlanningItem[];
   planningInitialBalance: number;
+  planningOperationalFloor: number;
   goalTarget: number;
   goalName: string;
   selectedMonth: string;
@@ -177,7 +180,7 @@ export interface FinanceContextValue {
   budgetAlerts: BudgetLimitAlert[];
   updateUserProfile: (data: { fullName: string; goalTarget?: number; goalName?: string }) => Promise<void>;
   updateCard: (cardId: string, patch: { name?: string; color?: string }) => void;
-  setPlanningConfig: (patch: { initialBalance?: number }) => void;
+  setPlanningConfig: (patch: { initialBalance?: number; operationalFloor?: number }) => void;
   upsertPlanningItem: (item: PlanningItem) => void;
   deletePlanningItem: (id: string) => void;
   resetPlanningToDefault: () => void;
@@ -246,6 +249,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
               ? parsed.planningItems
               : DEFAULT_JOAO_PEDRO_PLANNING_ITEMS,
           planningInitialBalance: parsed.planningInitialBalance ?? 1620,
+          planningOperationalFloor: parsed.planningOperationalFloor ?? 1000,
         });
       } else {
         const legacyRaw = localStorage.getItem(LEGACY_PLUGGY_ITEMS_KEY);
@@ -340,6 +344,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
                 ? remote.planningItems
                 : DEFAULT_JOAO_PEDRO_PLANNING_ITEMS,
             planningInitialBalance: remote.planningInitialBalance ?? 1620,
+            planningOperationalFloor: remote.planningOperationalFloor ?? 1000,
             customCardSettings: remote.customCardSettings || {},
           };
           hydratedAccountsCount = normalizedRemote.accounts.length;
@@ -1154,11 +1159,17 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   );
 
   const setPlanningConfig = React.useCallback(
-    (patch: { initialBalance?: number }) => {
+    (patch: { initialBalance?: number; operationalFloor?: number }) => {
       setState((prev) => ({
         ...prev,
         planningInitialBalance:
-          patch.initialBalance !== undefined ? patch.initialBalance : prev.planningInitialBalance ?? 1620,
+          patch.initialBalance !== undefined
+            ? patch.initialBalance
+            : prev.planningInitialBalance ?? 1620,
+        planningOperationalFloor:
+          patch.operationalFloor !== undefined
+            ? Math.max(0, patch.operationalFloor)
+            : prev.planningOperationalFloor ?? 1000,
       }));
     },
     []
@@ -1371,6 +1382,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     pluggyItems: state.pluggyItems,
     planningItems: state.planningItems ?? DEFAULT_JOAO_PEDRO_PLANNING_ITEMS,
     planningInitialBalance: state.planningInitialBalance ?? 1620,
+    planningOperationalFloor: state.planningOperationalFloor ?? 1000,
     goalTarget: state.goalTarget,
     goalName: state.goalName,
     selectedMonth,

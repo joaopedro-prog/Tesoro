@@ -164,6 +164,49 @@ export function buildDailyProjection(
   };
 }
 
+/**
+ * Sums remaining planned expenses in the month strictly after `currentDay`.
+ */
+export function sumRemainingMonthExpenses(
+  days: DailyProjectionRow[],
+  currentDay: number
+): number {
+  const sum = days
+    .filter((d) => d.day > currentDay)
+    .reduce((acc, d) => acc + d.dayExpense, 0);
+  return Math.round(sum * 100) / 100;
+}
+
+/**
+ * D = S - G - P
+ * S: real bank balance
+ * G: unpaid future expenses in the rest of the month
+ * P: operational floor (default R$ 1.000,00)
+ */
+export function computeAvailableToSave(
+  realBalance: number,
+  futureUnpaidExpenses: number,
+  operationalFloor = 1000
+): {
+  rawDelta: number;
+  availableToSave: number;
+  S: number;
+  G: number;
+  P: number;
+} {
+  const S = Math.round((Number(realBalance) || 0) * 100) / 100;
+  const G = Math.round((Number(futureUnpaidExpenses) || 0) * 100) / 100;
+  const P = Math.round((Number(operationalFloor) || 0) * 100) / 100;
+  const rawDelta = Math.round((S - G - P) * 100) / 100;
+  return {
+    rawDelta,
+    availableToSave: Math.max(0, rawDelta),
+    S,
+    G,
+    P,
+  };
+}
+
 export const DEFAULT_JOAO_PEDRO_PLANNING_ITEMS: PlanningItem[] = [
   // Entradas
   {

@@ -2,8 +2,10 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildDailyProjection,
+  computeAvailableToSave,
   DEFAULT_JOAO_PEDRO_PLANNING_ITEMS,
   resolveEffectiveDay,
+  sumRemainingMonthExpenses,
 } from '../../src/lib/finance/planning.ts';
 
 describe('Daily Income & Expense Projection Engine', () => {
@@ -55,5 +57,24 @@ describe('Daily Income & Expense Projection Engine', () => {
       d.expenses.some((e) => e.id === 'plan-exp-canal')
     );
     assert.equal(hasCanal, false);
+  });
+
+  it('computes D = S - G - P (available to save) with remaining month expenses', () => {
+    const result = buildDailyProjection('2026-12', DEFAULT_JOAO_PEDRO_PLANNING_ITEMS, {
+      initialBalance: 1620,
+    });
+    // After day 13, remaining expenses are day 20 (64 + 300 = 364)
+    const G = sumRemainingMonthExpenses(result.days, 13);
+    assert.equal(G, 364);
+
+    // S = 3000, G = 364, P = 1000 => D = 1636
+    const res1 = computeAvailableToSave(3000, G, 1000);
+    assert.equal(res1.availableToSave, 1636);
+    assert.equal(res1.rawDelta, 1636);
+
+    // S = 800, G = 364, P = 1000 => rawDelta = -564, availableToSave = 0
+    const res2 = computeAvailableToSave(800, G, 1000);
+    assert.equal(res2.rawDelta, -564);
+    assert.equal(res2.availableToSave, 0);
   });
 });

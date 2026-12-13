@@ -12,6 +12,8 @@ import {
   CheckCircle2,
   AlertTriangle,
   Wallet,
+  PiggyBank,
+  Target,
 } from 'lucide-react';
 import {
   AreaChart,
@@ -33,6 +35,8 @@ import { AccelerationGauge } from '@/components/dashboard/AccelerationGauge';
 import { useFinance } from '@/lib/store/FinanceContext';
 import {
   buildDailyProjection,
+  computeAvailableToSave,
+  sumRemainingMonthExpenses,
   type DayRuleType,
   type PlanningItem,
 } from '@/lib/finance/planning';
@@ -44,6 +48,7 @@ export default function PlanejamentoPage() {
     metrics,
     planningItems,
     planningInitialBalance,
+    planningOperationalFloor,
     setPlanningConfig,
     upsertPlanningItem,
     deletePlanningItem,
@@ -84,6 +89,22 @@ export default function PlanejamentoPage() {
   const realBalance = metrics.totalAvailableBalance;
   const diffFromExpected = Math.round((realBalance - expectedOnCompareDay) * 100) / 100;
   const isSurplus = diffFromExpected >= 0;
+
+  const remainingExpensesG = React.useMemo(
+    () => sumRemainingMonthExpenses(projection.days, clampedCompareDay),
+    [projection.days, clampedCompareDay]
+  );
+
+  const saveResult = React.useMemo(
+    () => computeAvailableToSave(realBalance, remainingExpensesG, planningOperationalFloor),
+    [realBalance, remainingExpensesG, planningOperationalFloor]
+  );
+
+  const monthlySurplus = Math.round((projection.totalIncome - projection.totalExpense) * 100) / 100;
+  const reserveCurrent = metrics.totalInvestments;
+  const reserveTarget = metrics.savingsGoalTarget ?? 0;
+  const reserveProgressPct =
+    reserveTarget > 0 ? Math.min((reserveCurrent / reserveTarget) * 100, 100) : 0;
 
   const visibleDays = React.useMemo(
     () =>
@@ -247,12 +268,16 @@ export default function PlanejamentoPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* 5-Indicator Structure */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+            {/* 1. Saldo esperado hoje */}
             <div className="rounded-2xl bg-secondary/70 dark:bg-[#17171d] border border-border/60 p-3.5">
-              <div className="text-[11px] text-muted-foreground">Esperado no dia {clampedCompareDay}</div>
+              <div className="text-[11px] text-muted-foreground">
+                1. Saldo esperado (dia {clampedCompareDay})
+              </div>
               <div
                 className={cn(
-                  'text-xl font-bold tabular-nums mt-1',
+                  'text-lg font-bold tabular-nums mt-1',
                   expectedOnCompareDay >= 0 ? 'text-foreground' : 'text-rose-400'
                 )}
               >
@@ -260,16 +285,18 @@ export default function PlanejamentoPage() {
               </div>
             </div>
 
+            {/* 2. Saldo bancário real */}
             <div className="rounded-2xl bg-secondary/70 dark:bg-[#17171d] border border-border/60 p-3.5">
               <div className="text-[11px] text-muted-foreground flex items-center gap-1">
                 <Wallet className="w-3 h-3" />
-                Seu Saldo Real Hoje
+                2. Saldo bancário real
               </div>
-              <div className="text-xl font-bold tabular-nums text-foreground mt-1">
+              <div className="text-lg font-bold tabular-nums text-foreground mt-1">
                 {formatCurrency(realBalance)}
               </div>
             </div>
 
+            {/* 3. Desvio positivo/negativo da projeção */}
             <div
               className={cn(
                 'rounded-2xl border p-3.5',
@@ -279,11 +306,11 @@ export default function PlanejamentoPage() {
               )}
             >
               <div className="text-[11px] text-muted-foreground">
-                {isSurplus ? 'Está sobrando' : 'Está faltando'}
+                3. Desvio ({isSurplus ? 'sobrando' : 'faltando'})
               </div>
               <div
                 className={cn(
-                  'text-xl font-bold tabular-nums mt-1',
+                  'text-lg font-bold tabular-nums mt-1',
                   isSurplus ? 'text-emerald-400' : 'text-rose-400'
                 )}
               >
@@ -291,15 +318,58 @@ export default function PlanejamentoPage() {
                 {formatCurrency(diffFromExpected)}
               </div>
             </div>
+
+            {/* 4. Dinheiro efetivamente disponível para guardar (D = S - G - P) */}
+            <div
+              className={cn(
+                'rounded-2xl border p-3.5',
+                saveResult.availableToSave > 0
+                  ? 'bg-blue-500/15 border-blue-500/35'
+                  : 'bg-secondary/70 dark:bg-[#17171d] border-border/60'
+              )}
+            >
+              <div className="text-[11px] text-muted-foreground flex items-center gap-1">
+                <PiggyBank className="w-3 h-3 text-blue-400" />
+                4. Disponível para guardar
+              </div>
+              <div
+                className={cn(
+                  'text-lg font-bold tabular-nums mt-1',
+                  saveResult.availableToSave > 0 ? 'text-blue-400' : 'text-muted-foreground'
+                )}
+              >
+                {formatCurrency(saveResult.availableToSave)}
+              </div>
+              <div className="text-[10px] text-muted-foreground mt-0.5 tabular-nums">
+                S−G−P • Faltam {formatCurrency(saveResult.G)} de gastos
+              </div>
+            </div>
           </div>
 
-          <AccelerationGauge
-            label="Margem do Mês"
-            value={healthPct}
-            displayValue={`${healthPct.toFixed(0)}%`}
-            tone="health"
-            subtitle={`Entradas ${formatCurrency(projection.totalIncome)} • Saídas ${formatCurrency(projection.totalExpense)} • Saldo Final ${formatCurrency(projection.endingBalance)}`}
-          />
+          {/* 5. Separate Tracking: Progresso da Reserva Acumulada vs. Margem Mensal */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <AccelerationGauge
+              label="5. Reserva Acumulada"
+              value={reserveProgressPct}
+              displayValue={reserveTarget > 0 ? `${Math.round(reserveProgressPct)}%` : formatCurrency(reserveCurrent)}
+              tone="blue"
+              compact
+              subtitle={
+                reserveTarget > 0
+                  ? `${formatCurrency(reserveCurrent)} de ${formatCurrency(reserveTarget)}`
+                  : `${formatCurrency(reserveCurrent)} acumulados (defina meta em Configurações)`
+              }
+            />
+
+            <AccelerationGauge
+              label="Margem do Mês"
+              value={healthPct}
+              displayValue={`${healthPct.toFixed(0)}%`}
+              tone="health"
+              compact
+              subtitle={`Entradas ${formatCurrency(projection.totalIncome)} • Saídas ${formatCurrency(projection.totalExpense)} • Superávit ${formatCurrency(monthlySurplus)}`}
+            />
+          </div>
         </Card>
 
         {/* Initial Balance & VA Controls */}
@@ -350,6 +420,22 @@ export default function PlanejamentoPage() {
                   Zerar
                 </button>
               </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1.5 flex items-center gap-1.5">
+                <Target className="w-3.5 h-3.5 text-blue-400" />
+                Piso Operacional P (R$) — para D = S − G − P
+              </label>
+              <Input
+                type="number"
+                step="50"
+                min="0"
+                value={planningOperationalFloor}
+                onChange={(e) =>
+                  setPlanningConfig({ operationalFloor: Number(e.target.value) || 0 })
+                }
+              />
             </div>
 
             <div className="rounded-2xl bg-secondary/50 border border-border/60 p-3.5 text-xs text-muted-foreground space-y-1">
