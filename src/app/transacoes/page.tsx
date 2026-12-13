@@ -14,6 +14,11 @@ import {
   Square,
   FileText,
   Pencil,
+  Calendar,
+  Clock,
+  ChevronDown,
+  ChevronRight,
+  CheckCircle2,
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { Card } from '@/components/ui/Card';
@@ -26,20 +31,27 @@ import { useFinance, type PersistedTransaction } from '@/lib/store/FinanceContex
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
 import type { TransactionType } from '@/types';
 
+type DatePreset = 'month' | '30d' | 'all' | 'custom';
+
 export default function TransacoesPage() {
   const {
     transactions,
     accounts,
     categories,
     cards,
+    selectedMonth,
     addTransaction,
     toggleTransactionConsidered,
+    markBillPaid,
   } = useFinance();
 
   const [search, setSearch] = React.useState('');
   const [selectedType, setSelectedType] = React.useState<string>('all');
   const [selectedOrigin, setSelectedOrigin] = React.useState<string>('all');
-  const [selectedStatus, setSelectedStatus] = React.useState<string>('all');
+  const [datePreset, setDatePreset] = React.useState<DatePreset>('month');
+  const [dateFrom, setDateFrom] = React.useState('');
+  const [dateTo, setDateTo] = React.useState('');
+  const [showFuture, setShowFuture] = React.useState(false);
   const [isModalOpen, setIsModalOpen] = React.useState(false);
   const [inspectedTx, setInspectedTx] = React.useState<PersistedTransaction | null>(null);
 
@@ -56,8 +68,8 @@ export default function TransacoesPage() {
     }
   }, [transactions]);
 
-  const filteredTransactions = React.useMemo(() => {
-    return transactions.filter((t) => {
+  const matchesCommonFilters = React.useCallback(
+    (t: PersistedTransaction, applyDateFilter: boolean) => {
       if (search.trim()) {
         const query = search.toLowerCase();
         const originLabel = (
@@ -71,11 +83,13 @@ export default function TransacoesPage() {
         const matchesOrigin = originLabel.includes(query);
         if (!matchesDesc && !matchesCustom && !matchesNotes && !matchesOrigin) return false;
       }
+
       if (selectedOrigin !== 'all') {
         if (t.account_id !== selectedOrigin && t.credit_card_id !== selectedOrigin) {
           return false;
         }
       }
+
       if (selectedType !== 'all') {
         if (selectedType === 'excluded' && t.is_considered !== false) return false;
         if (selectedType === 'income' && t.type !== 'income') return false;
@@ -90,12 +104,69 @@ export default function TransacoesPage() {
           return false;
         }
       }
-      if (selectedStatus !== 'all' && t.status !== selectedStatus) {
-        return false;
+
+      if (applyDateFilter) {
+        const txDate = t.competence_date.slice(0, 10);
+        if (datePreset === 'month') {
+          if (!txDate.startsWith(selectedMonth)) return false;
+        } else if (datePreset === '30d') {
+          const cutoff = new Date();
+          cutoff.setDate(cutoff.getDate() - 30);
+          const cutoffISO = cutoff.toISOString().slice(0, 10);
+          if (txDate < cutoffISO) return false;
+        } else if (datePreset === 'custom') {
+          if (dateFrom && txDate < dateFrom) return false;
+          if (dateTo && txDate > dateTo) return false;
+        }
       }
+
       return true;
-    });
-  }, [transactions, accounts, cards, search, selectedOrigin, selectedType, selectedStatus]);
+    },
+    [
+      search,
+      selectedOrigin,
+      selectedType,
+      datePreset,
+      dateFrom,
+      dateTo,
+      selectedMonth,
+      accounts,
+      cards,
+    ]
+  );
+
+  // Main focus: ONLY already settled (completed) transactions
+  const settledTransactions = React.useMemo(() => {
+    return transactions.filter(
+      (t) => t.status === 'completed' && matchesCommonFilters(t, true)
+    );
+  }, [transactions, matchesCommonFilters]);
+
+  // Separate list: pending / future transactions
+  const futureTransactions = React.useMemo(() => {
+    return transactions
+      .filter((t) => t.status === 'pending' && matchesCommonFilters(t, false))
+      .sort((a, b) => a.competence_date.localeCompare(b.competence_date));
+  }, [transactions, matchesCommonFilters]);
+
+  const settledSummary = React.useMemo(() => {
+    let income = 0;
+    let expense = 0;
+    for (const t of settledTransactions) {
+      if (t.is_considered === false) continue;
+      if (t.type === 'income') income += t.amount;
+      if (t.type === 'expense' || t.type === 'credit_card_expense') expense += t.amount;
+    }
+    return { income, expense, count: settledTransactions.length };
+  }, [settledTransactions]);
+
+  const futureTotal = React.useMemo(
+    () =>
+      futureTransactions
+        .filter((t) => t.is_considered !== false)
+        .reduce((s, t) => s + t.amount, 0),
+    [futureTransactions]
+  );
 
   const getOriginInfo = (accId?: string, cardId?: string) => {
     if (cardId) {
@@ -144,39 +215,96 @@ export default function TransacoesPage() {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Movimentações Financeiras
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+            Movimentações Efetivadas
           </h1>
           <p className="text-xs text-muted-foreground mt-0.5">
-            {transactions.length} lançamento(s) real(is) — receitas, despesas, Pix, cartões e transferências
+            {settledSummary.count} efetivada(s) no período • Entradas{' '}
+            <span className="text-emerald-400 font-semibold">
+              {formatCurrency(settledSummary.income)}
+            </span>{' '}
+            • Saídas{' '}
+            <span className="text-rose-400 font-semibold">
+              {formatCurrency(settledSummary.expense)}
+            </span>
           </p>
         </div>
 
         <Button
-          variant="emerald"
           size="sm"
           onClick={() => setIsModalOpen(true)}
-          className="gap-2"
+          className="rounded-full bg-foreground text-background hover:bg-foreground/90 gap-2 self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
           <span>Novo Lançamento</span>
         </Button>
       </div>
 
-      {/* Filters Toolbar */}
-      <Card className="p-4">
+      {/* Filters Toolbar (Search + Date Filter + Type + Origin) */}
+      <Card className="p-4 space-y-3">
         <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
           <div className="relative flex-1 max-w-md">
             <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-3" />
             <Input
-              placeholder="Buscar por descrição, Pix, estabelecimento..."
+              placeholder="Buscar por descrição, banco, cartão, observação..."
               className="pl-9"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
 
+          {/* Date Filter Bar */}
           <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1 p-1 rounded-full bg-secondary/80 border border-border/60">
+              <Calendar className="w-3.5 h-3.5 text-muted-foreground ml-2 mr-0.5" />
+              {(
+                [
+                  { id: 'month', label: selectedMonth },
+                  { id: '30d', label: '30 dias' },
+                  { id: 'all', label: 'Tudo' },
+                  { id: 'custom', label: 'Por data' },
+                ] as const
+              ).map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => setDatePreset(preset.id)}
+                  className={cn(
+                    'px-3 py-1 rounded-full text-xs font-semibold transition-all whitespace-nowrap',
+                    datePreset === preset.id
+                      ? 'bg-foreground text-background shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+
+            {datePreset === 'custom' && (
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="date"
+                  value={dateFrom}
+                  onChange={(e) => setDateFrom(e.target.value)}
+                  className="h-8 rounded-full border border-input bg-card px-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  aria-label="Data inicial"
+                />
+                <span className="text-xs text-muted-foreground">até</span>
+                <input
+                  type="date"
+                  value={dateTo}
+                  onChange={(e) => setDateTo(e.target.value)}
+                  className="h-8 rounded-full border border-input bg-card px-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  aria-label="Data final"
+                />
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-border/40">
+          <div className="flex flex-wrap items-center gap-1.5">
             {[
               { id: 'all', label: 'Todos' },
               { id: 'pix', label: 'Pix' },
@@ -190,56 +318,47 @@ export default function TransacoesPage() {
                 key={pill.id}
                 type="button"
                 onClick={() => setSelectedType(pill.id)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                className={cn(
+                  'px-3 py-1 rounded-full text-xs font-semibold transition-all',
                   selectedType === pill.id
                     ? 'bg-foreground text-background shadow-sm'
                     : 'bg-secondary text-muted-foreground hover:text-foreground'
-                }`}
+                )}
               >
                 {pill.label}
               </button>
             ))}
-
-            <select
-              className="h-8 rounded-full border border-input bg-card px-3 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
-              value={selectedOrigin}
-              onChange={(e) => setSelectedOrigin(e.target.value)}
-            >
-              <option value="all">Todas Contas e Cartões</option>
-              {accounts.length > 0 && (
-                <optgroup label="Contas">
-                  {accounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      Conta: {a.name}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              {cards.length > 0 && (
-                <optgroup label="Cartões">
-                  {cards.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      Cartão: {c.name}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
-
-            <select
-              className="h-8 rounded-full border border-input bg-card px-3 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
-              value={selectedStatus}
-              onChange={(e) => setSelectedStatus(e.target.value)}
-            >
-              <option value="all">Todos Status</option>
-              <option value="completed">Efetivado</option>
-              <option value="pending">Pendente</option>
-            </select>
           </div>
+
+          <select
+            className="h-8 rounded-full border border-input bg-card px-3 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+            value={selectedOrigin}
+            onChange={(e) => setSelectedOrigin(e.target.value)}
+          >
+            <option value="all">Todas Contas e Cartões</option>
+            {accounts.length > 0 && (
+              <optgroup label="Contas">
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    Conta: {a.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {cards.length > 0 && (
+              <optgroup label="Cartões">
+                {cards.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    Cartão: {c.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
         </div>
       </Card>
 
-      {/* Transactions Table */}
+      {/* Main Settled Transactions Table */}
       <Card className="p-0 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
@@ -252,25 +371,25 @@ export default function TransacoesPage() {
                 <th className="py-3.5 px-4">Descrição</th>
                 <th className="py-3.5 px-4">Categoria</th>
                 <th className="py-3.5 px-4">Conta / Cartão</th>
-                <th className="py-3.5 px-4">Status</th>
                 <th className="py-3.5 px-4 text-right">Valor</th>
                 <th className="py-3.5 px-3 text-right w-10" />
               </tr>
             </thead>
             <tbody className="divide-y divide-border/40 text-sm">
-              {filteredTransactions.length === 0 ? (
+              {settledTransactions.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-muted-foreground text-xs">
-                    Nenhuma movimentação encontrada para os filtros selecionados.
+                  <td colSpan={7} className="py-12 text-center text-muted-foreground text-xs">
+                    Nenhuma movimentação efetivada encontrada para os filtros e datas selecionados.
                   </td>
                 </tr>
               ) : (
-                filteredTransactions.slice(0, 200).map((t) => {
+                settledTransactions.slice(0, 200).map((t) => {
                   const isPositive = t.type === 'income' || t.type === 'transfer_in';
                   const isTransfer = t.type.includes('transfer');
                   const isPix =
                     t.operation_type === 'PIX' || t.description.toLowerCase().includes('pix');
                   const considered = t.is_considered !== false;
+                  const origin = getOriginInfo(t.account_id, t.credit_card_id);
 
                   return (
                     <tr
@@ -348,31 +467,21 @@ export default function TransacoesPage() {
                         </Badge>
                       </td>
                       <td className="py-3.5 px-4">
-                        {(() => {
-                          const origin = getOriginInfo(t.account_id, t.credit_card_id);
-                          return (
-                            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-xl bg-secondary/70 border border-border/60 text-xs max-w-[200px]">
-                              {origin.kind === 'card' ? (
-                                <CreditCard className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-                              ) : (
-                                <Wallet className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                              )}
-                              <div className="min-w-0 leading-tight">
-                                <div className="font-medium text-foreground truncate">
-                                  {origin.label}
-                                </div>
-                                <div className="text-[10px] text-muted-foreground truncate">
-                                  {origin.sub}
-                                </div>
-                              </div>
+                        <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-xl bg-secondary/70 border border-border/60 text-xs max-w-[200px]">
+                          {origin.kind === 'card' ? (
+                            <CreditCard className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                          ) : (
+                            <Wallet className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                          )}
+                          <div className="min-w-0 leading-tight">
+                            <div className="font-medium text-foreground truncate">
+                              {origin.label}
                             </div>
-                          );
-                        })()}
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <Badge variant={t.status === 'completed' ? 'success' : 'warning'}>
-                          {t.status === 'completed' ? 'Efetivado' : 'Pendente'}
-                        </Badge>
+                            <div className="text-[10px] text-muted-foreground truncate">
+                              {origin.sub}
+                            </div>
+                          </div>
+                        </div>
                       </td>
                       <td
                         className={cn(
@@ -409,6 +518,102 @@ export default function TransacoesPage() {
             </tbody>
           </table>
         </div>
+      </Card>
+
+      {/* Separate Collapsible Section: Transações Futuras */}
+      <Card className="p-0 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowFuture((prev) => !prev)}
+          className="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-secondary/40 transition-colors text-left"
+        >
+          <div className="flex items-center gap-2.5">
+            {showFuture ? (
+              <ChevronDown className="w-4 h-4 text-muted-foreground" />
+            ) : (
+              <ChevronRight className="w-4 h-4 text-muted-foreground" />
+            )}
+            <Clock className="w-4 h-4 text-amber-400" />
+            <div>
+              <span className="text-sm font-semibold text-foreground">
+                Transações Futuras
+              </span>
+              <span className="text-xs text-muted-foreground ml-2">
+                ({futureTransactions.length} pendente(s))
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-semibold tabular-nums text-amber-400">
+              {formatCurrency(futureTotal)}
+            </span>
+            <Badge variant="outline" className="text-[10px]">
+              {showFuture ? 'Ocultar' : 'Visualizar'}
+            </Badge>
+          </div>
+        </button>
+
+        {showFuture && (
+          <div className="border-t border-border/50 divide-y divide-border/40">
+            {futureTransactions.length === 0 ? (
+              <div className="py-8 text-center text-xs text-muted-foreground">
+                Nenhuma transação futura ou pendente.
+              </div>
+            ) : (
+              futureTransactions.map((t) => {
+                const origin = getOriginInfo(t.account_id, t.credit_card_id);
+                const isPositive = t.type === 'income' || t.type === 'transfer_in';
+                return (
+                  <div
+                    key={t.id}
+                    onClick={() => setInspectedTx(t)}
+                    className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-accent/40 transition-colors cursor-pointer text-xs"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="text-muted-foreground whitespace-nowrap">
+                        {formatDate(t.competence_date)}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-medium text-foreground truncate">
+                          {t.custom_description || t.description}
+                        </div>
+                        <div className="text-[10px] text-muted-foreground truncate">
+                          {origin.label} • {getCategoryName(t.category_id)}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span
+                        className={cn(
+                          'font-semibold tabular-nums',
+                          isPositive ? 'text-emerald-400' : 'text-amber-400'
+                        )}
+                      >
+                        {isPositive ? '+' : '-'} {formatCurrency(t.amount)}
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          markBillPaid(t.id);
+                        }}
+                        className="h-7 px-2.5 rounded-full text-[11px] gap-1"
+                        title="Marcar como efetivada"
+                      >
+                        <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                        Efetivar
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
       </Card>
 
       {/* Deep Transaction Inspector Modal */}
